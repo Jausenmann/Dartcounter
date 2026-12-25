@@ -292,6 +292,7 @@ select{flex:1 1 200px}
           <div class="mini-board" id="miniBoard" aria-hidden="true"></div>
           <div class="actions col">
             <button class="btn primary" id="btnCalSave" type="button" disabled>Kalibrierung speichern</button>
+            <button class="btn" id="btnCalAuto" type="button">Automatisch kalibrieren</button>
             <button class="btn ghost" id="btnCalReset" type="button">Punkte neu setzen</button>
             <button class="btn ghost" id="btnCalBack" type="button">Zurück</button>
           </div>
@@ -528,6 +529,51 @@ function refineBoardFit(img,H0,ranges){
     H=Hn;
   }
   return res?{H,...res,model:model.length}:null;
+}
+// Automatische Boardsuche: Felder (hell/dunkel) und Ringe (rot/grün) des Board-Modells mit dem Bild vergleichen.
+const COLOR_MODEL=(()=>{const m=[];
+  for(let i=0;i<20;i++){const dark=i%2===0?-1:1;
+    for(const da of [-4.5,0,4.5]){const a=(90-i*18+da)*Math.PI/180,c=Math.cos(a),n=Math.sin(a);
+      for(const r of [45,65,85,120,135,150])m.push([r*c,r*n,dark,0]);
+      for(const r of [103,166])m.push([r*c,r*n,0,-dark]);}}
+  return m;})();
+// Übereinstimmung 0..1 (Korrelation). img = {data,w,h}, H in Pixeln dieses Bildes
+function boardScore(img,H){
+  const {data,w,h}=img;let n=0,s=0,ss=0,sm=0,m0=0,k=0,t=0,tt=0,tm=0,mr=0;
+  for(const p of COLOR_MODEL){const q=applyH(H,p[0],p[1]),x=q[0]|0,y=q[1]|0;
+    if(x<0||y<0||x>=w||y>=h) return -1;
+    const i=(y*w+x)*4,R=data[i],G=data[i+1],B=data[i+2];
+    if(p[2]){const v=0.3*R+0.59*G+0.11*B;n++;s+=v;ss+=v*v;sm+=v*p[2];m0+=p[2];}
+    else{const v=(R-G)/(R+G+30);k++;t+=v;tt+=v*v;tm+=v*p[3];mr+=p[3];}}
+  const cor=(n,s,ss,sm,m)=>{const vv=ss/n-(s/n)**2,vm=1-(m/n)**2;return vv>1e-6?(sm/n-s*m/n/n)/Math.sqrt(vv*vm):0;};
+  return 0.6*cor(n,s,ss,sm,m0)+0.4*cor(k,t,tt,tm,mr);
+}
+// Board in der Umgebung der bekannten Lage suchen. pts normiert; Ergebnis normiert oder null
+function searchBoard(img,seeds){
+  const {w,h}=img,src=CAL.map(c=>[c.x,c.y]);
+  const score=P=>{const H=homography(src,P);return H?boardScore(img,H):-1;};
+  let cand=[];
+  for(const seed of seeds){
+    const P=seed.map(p=>[p[0]*w,p[1]*h]),cx=P.reduce((a,p)=>a+p[0],0)/4,cy=P.reduce((a,p)=>a+p[1],0)/4;
+    for(const sc of [0.8,0.9,1,1.1,1.22])for(const rot of [-6,0,6]){
+      const c=Math.cos(rot*Math.PI/180)*sc,n=Math.sin(rot*Math.PI/180)*sc,Q=P.map(p=>[(p[0]-cx)*c-(p[1]-cy)*n,(p[0]-cx)*n+(p[1]-cy)*c]);
+      const rad=Math.max(...Q.map(q=>Math.hypot(q[0],q[1]))),st=Math.max(2,rad*0.07);
+      for(let y=cy-h*0.4;y<=cy+h*0.4;y+=st)for(let x=cx-w*0.3;x<=cx+w*0.3;x+=st){
+        const R=Q.map(q=>[q[0]+x,q[1]+y]),v=score(R);if(v>0.25)cand.push({R,v,rad});}
+    }
+  }
+  cand.sort((a,b)=>b.v-a.v);
+  // Die besten, voneinander verschiedenen Lagen verfeinern
+  const picks=[];for(const c of cand){if(picks.length>=6)break;if(!picks.some(p=>Math.hypot(p.R[0][0]-c.R[0][0],p.R[0][1]-c.R[0][1])<c.rad*0.12))picks.push(c);}
+  let best=null;
+  for(const c of picks){let {R,v}=c,d=c.rad*0.06;
+    while(d>0.2){let up=false;
+      const tryP=N=>{const x=score(N);if(x>v+1e-5){v=x;R=N;up=true;}};
+      for(const [dx,dy] of [[d,0],[-d,0],[0,d],[0,-d]]){tryP(R.map(p=>[p[0]+dx,p[1]+dy]));
+        for(let i=0;i<4;i++)tryP(R.map((p,j)=>j===i?[p[0]+dx,p[1]+dy]:p));}
+      if(!up)d/=2;}
+    if(!best||v>best.v)best={R,v};}
+  return best?{pts:best.R.map(p=>[p[0]/w,p[1]/h]),score:best.v}:null;
 }
 const vAdd=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
 const vSub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
@@ -1268,8 +1314,8 @@ const avg=p=>p.darts?(p.scored/p.darts*3):0;
 
 /* ================= Kamera ================= */
 const video=document.getElementById('video');
-// Kalibrierung für den eigenen Aufbau (C920 rechts vom Board, 1280×720) als Startwert; eigene Kalibrierung hat Vorrang
-const START_CALIB={pts:[[431.0/1280,92.9/720],[615.0/1280,337.3/720],[339.9/1280,571.4/720],[187.0/1280,315.7/720]]};
+// Kalibrierung für den eigenen Aufbau (C920 rechts vom Board, Stand 25.12.2026) als Startwert; eigene Kalibrierung hat Vorrang
+const START_CALIB={pts:[[0.4350,0.2307],[0.5099,0.4328],[0.3896,0.6058],[0.3276,0.3992]]};
 let stream=null,camReady=false,calib=store.get('calib',null)||START_CALIB;
 const detector=new Detector({
   status:(kind,msg)=>setDetStatus(kind,msg),
@@ -1313,8 +1359,9 @@ async function startCamera(deviceId){
   if(settings.lock) lockCamera(true);
   // Nach dem Einschwingen der Kamera: Kalibrierung an das aktuelle Bild anlegen (Kamera/Board können seit
   // dem letzten Mal verrutscht sein)
-  setTimeout(()=>{try{if(!calib)return;const fine=fineCalibrate(calib.pts,true,null,true);
-    if(fine){calib={...calib,pts:fine.pts,fine:{rms:fine.rms,at:Date.now()}};store.set('calib',calib);configureDetector();}}catch(e){console.error(e);}},3500);
+  setTimeout(()=>{try{if(!camReady)return;checkCalib();
+    if(currentScreen==='setup'&&!(document.activeElement&&document.activeElement.matches('input')))renderSetup();
+    else if(currentScreen==='calib')initCalibUI();}catch(e){console.error(e);}},3500);
   updateCamUI();
 }
 function stopCamera(){
@@ -1376,7 +1423,9 @@ function configureDetector(){
 setInterval(()=>{try{
   if(!camReady||!calib||!detector.ready||detector.phase!=='idle'||currentScreen!=='game') return;
   let fine=fineCalibrate(calib.pts,true);
-  if(!fine&&!fineCalibrate.lastOk){trackFails++;if(trackFails>=4){trackFails=0;fine=fineCalibrate(calib.pts,true,null,true);}}else trackFails=0;
+  if(!fine&&!fineCalibrate.lastOk){trackFails++;if(trackFails>=4){trackFails=0;fine=fineCalibrate(calib.pts,true,null,true);
+    // Kamera deutlich verrutscht: zwischen zwei Aufnahmen das Board neu suchen
+    if(!fine&&!fineCalibrate.lastOk&&game&&game.phase==='play'&&!game.turn.darts.length&&autoCalibrate()){toast('Kamera verrutscht – Board neu gefunden.');return;}}}else trackFails=0;
   if(fine&&fine.shift<12){calib={...calib,pts:fine.pts,fine:{rms:fine.rms,at:Date.now()}};store.set('calib',calib);detector.setCalib(fine.pts);}
 }catch(e){console.error(e);}},4000);
 let trackFails=0;
@@ -1528,6 +1577,8 @@ function renderSetup(){
   else{cs.innerHTML='<span class="pill no">Nicht kalibriert</span><span class="hint">Kamera starten, dann 4 Punkte auf dem Board markieren.</span>';}
   const b=document.createElement('button');b.className='btn small';b.type='button';b.textContent=calib?'Neu kalibrieren':'Jetzt kalibrieren';
   b.addEventListener('click',()=>show('calib'));cs.appendChild(b);
+  const ba=document.createElement('button');ba.className='btn small';ba.type='button';ba.textContent='Automatisch kalibrieren';
+  ba.addEventListener('click',runAutoCalib);cs.appendChild(ba);
   updateCamUI();
 }
 function updateCamUI(){
@@ -1630,6 +1681,40 @@ function fineCalibrate(pts,onlyIfChanged,img,wide){
   if(onlyIfChanged&&shift<0.35) return null;
   return {pts:CAL.map(c=>{const q=applyH(fit.H,c.x,c.y);return [q[0]/W,q[1]/H];}),rms:fit.rms,shift};
 }
+
+// Automatisch kalibrieren: Board im Bild suchen, dann fein auf Ringe und Drähte legen
+const AUTO_MIN=0.75;
+function frameSmall(){const w=640,h=Math.round(640*video.videoHeight/video.videoWidth),c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(video,0,0,w,h);return {w,h,data:x.getImageData(0,0,w,h).data};}
+function calibScore(pts,img){const H=homography(CAL.map(c=>[c.x,c.y]),pts.map(p=>[p[0]*img.w,p[1]*img.h]));return H?boardScore(img,H):-1;}
+function autoCalibrate(){
+  if(!camReady||!video.videoWidth) return false;
+  const img=frameSmall(),seeds=[START_CALIB.pts];if(calib)seeds.unshift(calib.pts);
+  const f=searchBoard(img,seeds);
+  if(!f||f.score<AUTO_MIN) return false;
+  const fine=fineCalibrate(f.pts,false,null,true);
+  if(!fine||calibScore(fine.pts,img)<AUTO_MIN) return false;
+  calib={pts:fine.pts,camId:store.get('camId',null),aspect:video.videoWidth/video.videoHeight,fine:{rms:fine.rms,at:Date.now()}};
+  store.set('calib',calib);configureDetector();return true;
+}
+// Passt die gespeicherte Lage noch zum Bild? Sonst Board neu suchen
+function checkCalib(){
+  if(calib){const fine=fineCalibrate(calib.pts,true,null,true),ok=fineCalibrate.lastOk,pts=fine?fine.pts:calib.pts;
+    if(ok&&calibScore(pts,frameSmall())>=AUTO_MIN){
+      if(fine){calib={...calib,pts:fine.pts,fine:{rms:fine.rms,at:Date.now()}};store.set('calib',calib);configureDetector();}
+      return true;}}
+  if(autoCalibrate()){toast('Board gefunden und automatisch kalibriert.');return true;}
+  toast('Board nicht sicher erkannt. Bitte Licht prüfen oder von Hand kalibrieren.');return false;
+}
+function runAutoCalib(){
+  if(!camReady){toast('Starte zuerst die Kamera.');return;}
+  toast('Suche das Board …');
+  setTimeout(()=>{try{
+    if(autoCalibrate()){toast(`Automatisch kalibriert (Restfehler ${calib.fine.rms.toFixed(1)} px).`);if(currentScreen==='calib')initCalibUI();else if(currentScreen==='setup')renderSetup();}
+    else toast('Board nicht sicher erkannt. Board leer? Sonst bitte die 4 Punkte von Hand setzen.');
+  }catch(e){console.error(e);}},60);
+}
+$('btnCalAuto').addEventListener('click',runAutoCalib);
 
 /* ---------- Zeichnen der Kamerabilder ---------- */
 function fitCanvas(cv){
