@@ -721,7 +721,7 @@ class Detector{
     this.settleMs=s.settle;
     this.shadow=!!s.shadow;
   }
-  resync(){this.needSync=true;this.phase='idle';}
+  resync(){this.needSync=true;this.sync=null;this.phase='idle';}
   // Bildrauschen zwischen zwei ruhigen Frames: 99,8-%-Quantil der Pixeldifferenz
   noiseLevel(A,B){
     const idx=this.maskIdx,hist=new Uint32Array(256);let n=0;
@@ -730,11 +730,13 @@ class Detector{
     let acc=0;const lim=n*0.998;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=lim)return v;}
     return 255;
   }
-  updateNoise(F){
-    (this.noiseHist||(this.noiseHist=[])).push(this.noiseLevel(F,this.prev));
+  // Schwelle für gemittelte Bilder: Mitteln über 6 Frames senkt das Rauschen deutlich
+  detThr(){return Math.max(this.userThr,Math.min(this.thr,(this.noiseThr||0)*0.45));}
+  updateNoise(F,P=this.prev){
+    (this.noiseHist||(this.noiseHist=[])).push(this.noiseLevel(F,P));
     if(this.noiseHist.length>9) this.noiseHist.shift();
     const s=[...this.noiseHist].sort((a,b)=>a-b),med=s[s.length>>1];
-    this.noiseThr=Math.min(70,Math.ceil(med*1.35)+2);
+    this.noiseThr=Math.min(130,Math.ceil(med*1.35)+2);
     this.thr=Math.max(this.userThr,this.noiseThr);
   }
   grab(video){
@@ -812,47 +814,76 @@ class Detector{
     const F=this.grab(video);
     this.frameNo++;
     this._video=video;
-    if(this.needSync||!this.prev){
-      this.prev=F;this.ref=F;this.empty=F;this.needSync=false;this.phase='idle';this.refFull=this.grabFull(video);
+    if(this.needSync||!this.prev){this.needSync=false;this.sync=[];this.fulls=[];this.ring=[];this.prev=F;this.phase='idle';}
+    if(this.sync){
+      // Vergleichsbild aus 8 Frames mitteln, ein einzelner Frame wäre zu verrauscht
+      this.sync.push(F);if(this.sync.length>2&&this.fulls.length<6){const f=this.grabFull(video);if(f)this.fulls.push(f);}
+      if(this.sync.length>1) this.updateNoise(F);
+      this.prev=F;
+      if(this.sync.length<8) return;
+      const A=this.avgFrames(this.sync);this.ring=this.sync.slice();this.sync=null;this.noisy=null;
+      this.ref=A;this.empty=A;this.refFull=this.avgFull();
       this.cb.status(this.takeout?'takeout':'ready');
       return;
     }
     if(this.phase==='idle'&&(this.frameNo%10===0||(this.noiseHist||[]).length<5)) this.updateNoise(F);
-    const mov=this.diff(F,this.prev,null),P=this.prev;
-    this.prev=F;
+    const P=this.prev,mov=this.diff(F,P,null);
+    this.prev=F;this.mov=mov;
+    (this.ring||(this.ring=[])).push(F);if(this.ring.length>9)this.ring.shift();
     if(this.phase==='idle'){
       if(mov>this.motionPx){
-        this.phase='active';this.peak=0;this.still=0;this.activeSince=now;this.cb.status('motion');
+        this.phase='active';this.peak=0;this.still=0;this.noisy=null;this.activeSince=now;this.cb.status('motion');
       }else if(this.frameNo%12===0){
         // Sicherheitsnetz: Änderung ohne erkannte Bewegung
-        const n=this.takeout?0:this.diffTol(F,this.ref,null);
+        let n=0;if(!this.takeout&&this.ring.length>=6){const thr=this.thr;this.thr=this.detThr();n=this.diffTol(this.avgFrames(this.ring.slice(-6)),this.ref,null);this.thr=thr;}
         if(this.takeout? this.cb.turnDarts()>0 && this.empty!==this.ref && this.isClear(F) : n>this.minDart*1.4){
-          this.phase='active';this.peak=n;this.still=now;this.activeSince=now;
+          this.phase='active';this.peak=n;this.still=now;this.activeSince=now;this.fulls=[];this.noisy=null;
         }
       }
     }
     if(this.phase==='active'){
       const vsRef=this.diff(F,this.ref,null);
       if(vsRef>this.peak) this.peak=vsRef;
-      if(mov<=this.motionPx*0.6){
-        if(!this.still) this.still=now;
+      // Rauschen oder echte Bewegung? Bei Bewegung unterscheidet sich das Bild von dem vor 8 Frames deutlich
+      // stärker als vom letzten; bei Rauschen und Lampenflackern sind beide Unterschiede gleich groß.
+      let quiet=mov<=this.motionPx*0.6;
+      if(!quiet&&this.ring.length>8){
+        if(this.frameNo%2===0||this.noisy==null){const a=this.avgFrames(this.ring.slice(-4)),b=this.avgFrames(this.ring.slice(-9,-5));const thr=this.thr;this.thr=this.detThr();this.noisy=this.diffTol(a,b,null)<=this.motionPx;this.thr=thr;}
+        quiet=this.noisy;
+        // Es ist nur Rauschen: Schwelle für den Bewegungsmelder anpassen (die Dart-Erkennung nutzt detThr)
+        if(quiet) this.updateNoise(F,P);
+      }
+      if(quiet){
+        if(!this.still){this.still=now;this.fulls=[];}
+        // Vollbilder für die Feinsuche der Spitze sammeln und ebenfalls mitteln
+        if(now-this.still>=this.settleMs-220&&this.fulls.length<6){const f=this.grabFull(video);if(f)this.fulls.push(f);}
         if(now-this.still>=this.settleMs){this.phase='idle';this.evaluate(F);}
       }else this.still=0;
-      // Hängt die Bewegung fest (Kamera rauscht stärker als beim Start gemessen, z. B. nach dem
-      // Fixieren von Belichtung/Schärfe), das Rauschen neu messen. Nach 6 s trotzdem auswerten.
-      const dur=now-(this.activeSince||now);
-      if(this.phase==='active'&&dur>2500&&this.frameNo%5===0&&P){
-        const lvl=this.noiseLevel(F,P);
-        (this.noiseHist||(this.noiseHist=[])).push(lvl);if(this.noiseHist.length>9)this.noiseHist.shift();
-        this.noiseThr=Math.min(70,Math.max(this.noiseThr||0,Math.ceil(lvl*1.35)+2));
-        this.thr=Math.max(this.userThr,this.noiseThr);
-      }
-      if(this.phase==='active'&&dur>6000){this.phase='idle';this.evaluate(F);}
+      if(this.phase==='active'&&now-(this.activeSince||now)>8000){this.phase='idle';this.evaluate(F);}
     }
   }
+  // Mittelwert mehrerer Frames: unterdrückt Bildrauschen und Flackern
+  avgFrames(L){
+    const n=L.length,o=new Uint8ClampedArray(L[0].length),idx=this.maskIdx;
+    for(let i=0;i<idx.length;i++){const p=idx[i]*4;for(let c=0;c<3;c++){let v=0;for(let k=0;k<n;k++)v+=L[k][p+c];o[p+c]=v/n;}o[p+3]=255;}
+    return o;
+  }
   evaluate(F){
+    // Nach der Beruhigung sind die letzten Frames gleich: gemittelt auswerten, mit entsprechend kleinerer Schwelle
+    if(this.ring&&this.ring.length>=6){F=this.avgFrames(this.ring.slice(-6));}
+    const thr=this.thr;this.thr=this.detThr();
+    try{this.evaluateAvg(F);}finally{this.thr=thr;}
+  }
+  avgFull(){
+    const L=this.fulls||[];this.fulls=[];
+    if(L.length<2) return L[0]||this.grabFull(this._video);
+    const n=L.length,o=new Uint8ClampedArray(L[0].data.length);
+    for(let i=0;i<o.length;i++){let v=0;for(let k=0;k<n;k++)v+=L[k].data[i];o[i]=v/n;}
+    return {...L[0],data:o};
+  }
+  evaluateAvg(F){
     // Vollbild zum selben Zeitpunkt; wird zur neuen Vollbild-Referenz, wenn F zur Referenz wird
-    this._curFull=this.grabFull(this._video);
+    this._curFull=this.avgFull();
     this.evaluateCore(F);
     if(this.ref===F) this.refFull=this._curFull;
   }
@@ -1237,7 +1268,7 @@ const diag={
   note(o){this.recs.push({id:this.nextId++,t:new Date().toISOString(),...o});if(this.recs.length>this.MAX)this.recs.shift();},
   toPng(c){if(!c)return null;const cv=document.createElement('canvas');cv.width=c.w;cv.height=c.h;cv.getContext('2d').putImageData(new ImageData(c.data,c.w,c.h),0,0);return {x0:c.x0,y0:c.y0,png:cv.toDataURL('image/png')};},
   export(){
-    const data={app:'Oche Cam',version:2,exported:new Date().toISOString(),video:[video.videoWidth,video.videoHeight],calib,settings,camInfo,
+    const data={app:'Oche Cam',version:2,exported:new Date().toISOString(),video:[video.videoWidth,video.videoHeight],calib,settings,camInfo,det:{thr:detector.thr,noise:detector.noiseHist,motionPx:detector.motionPx,mov:detector.mov,phase:detector.phase},
       cam:(()=>{try{const s={...stream.getVideoTracks()[0].getSettings()};delete s.deviceId;delete s.groupId;return s;}catch(e){return null;}})(),
       recs:this.recs.map(r=>({...r,cur:this.toPng(r.cur),ref:this.toPng(r.ref)}))};
     const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
