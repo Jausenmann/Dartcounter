@@ -1,0 +1,1875 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Oche Cam</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: links die Anzeigetafel (Restpunkte riesig, vom Abwurf lesbar), rechts Kamera und Tipp-Board als Werkzeuge. */
+:root{
+  --bg:#101412;
+  --panel:#171d1a;
+  --panel-2:#1f2723;
+  --line:#2e3833;
+  --fg:#efe5cf;
+  --muted:#9aa59e;
+  --dim:#66726b;
+  --red:#e24a3b;
+  --red-strong:#bf3a2d;
+  --green:#45ad73;
+  --amber:#e9a53f;
+  --red-soft:rgba(226,74,59,.16);
+  --green-soft:rgba(69,173,115,.16);
+  --amber-soft:rgba(233,165,63,.16);
+  --board-black:#1b1d1c;
+  --board-cream:#e6d8ba;
+  --board-red:#c63a2f;
+  --board-green:#2b8551;
+  --board-wire:#a7a49a;
+  --font-display:"Barlow Condensed","Roboto Condensed","Arial Narrow",sans-serif;
+  --font-ui:"Barlow","Segoe UI",system-ui,-apple-system,sans-serif;
+  --r:12px;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{margin:0}
+body{
+  min-height:100vh;background:var(--bg);color:var(--fg);
+  font:15px/1.45 var(--font-ui);
+  padding-left:max(16px,env(safe-area-inset-left,0px));
+  padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 40px;
+}
+h1,h2,h3{margin:0;font-family:var(--font-display);font-weight:600;letter-spacing:.02em;text-wrap:balance}
+h2{font-size:26px;line-height:1.1}
+h3{font-size:18px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+p{margin:0}
+button,select,input{font:inherit;color:inherit}
+.wrap{max-width:1400px;margin:0 auto}
+
+/* Kopfzeile */
+.top{display:flex;align-items:center;gap:12px 16px;flex-wrap:wrap;padding-block:14px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.brand{display:flex;align-items:center;gap:12px;margin-right:auto}
+.brand-mark{width:34px;height:34px;border-radius:50%;flex:none;
+  background:
+    radial-gradient(circle,var(--board-red) 0 9%,var(--board-green) 9% 19%,transparent 19.5%),
+    repeating-conic-gradient(from -9deg,var(--board-black) 0 18deg,var(--board-cream) 0 36deg);
+  box-shadow:0 0 0 3px var(--board-red),0 0 0 5px var(--board-black)}
+.brand-name{font:700 24px/1 var(--font-display);letter-spacing:.08em;text-transform:uppercase}
+.brand-sub{font-size:12px;color:var(--muted);letter-spacing:.1em;text-transform:uppercase;margin-top:2px}
+.status{display:inline-flex;align-items:center;gap:8px;padding:7px 14px;border-radius:999px;background:var(--panel-2);border:1px solid var(--line);font-weight:600;font-size:14px;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.status .dot{width:9px;height:9px;border-radius:50%;background:var(--dim);flex:none}
+.status[data-kind="ready"],.status[data-kind="hit"]{background:var(--green-soft);border-color:var(--green)}
+.status[data-kind="ready"] .dot,.status[data-kind="hit"] .dot{background:var(--green)}
+.status[data-kind="motion"],.status[data-kind="takeout"],.status[data-kind="warn"],.status[data-kind="nocal"]{background:var(--amber-soft);border-color:var(--amber)}
+.status[data-kind="motion"] .dot,.status[data-kind="takeout"] .dot,.status[data-kind="warn"] .dot,.status[data-kind="nocal"] .dot{background:var(--amber)}
+.status[data-kind="error"]{background:var(--red-soft);border-color:var(--red)}
+.status[data-kind="error"] .dot{background:var(--red)}
+.status[data-kind="motion"] .dot{animation:pulse .7s ease-in-out infinite alternate}
+@keyframes pulse{from{opacity:.35}to{opacity:1}}
+.top-actions{display:flex;gap:8px;flex-wrap:wrap}
+
+/* Buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:42px;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--fg);font-weight:600;font-size:15px;cursor:pointer;line-height:1.1;text-align:center}
+.btn:hover{border-color:var(--muted)}
+.btn:focus-visible,.slot:focus-visible,select:focus-visible,input:focus-visible,.seg button:focus-visible{outline:2px solid var(--fg);outline-offset:2px}
+.btn.primary{background:var(--red-strong);border-color:var(--red-strong);color:#fff}
+.btn.primary:hover{background:var(--red);border-color:var(--red)}
+.btn.ghost{background:transparent}
+.btn.big{font-size:18px;padding:14px 24px;min-height:52px}
+.btn.small{min-height:34px;padding:6px 10px;font-size:14px}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+kbd{font:600 11px/1 var(--font-ui);padding:3px 5px;border-radius:4px;border:1px solid currentColor;opacity:.55}
+
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;min-width:0}
+.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px;flex-wrap:wrap}
+.label{display:block;font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+.field{display:flex;flex-direction:column;gap:2px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.stack{display:flex;flex-direction:column;gap:18px}
+.lede{color:var(--muted);max-width:60ch}
+select,input[type="text"]{background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 12px;min-height:42px;min-width:0}
+select{flex:1 1 200px}
+.hint{color:var(--muted);font-size:13px}
+
+/* Setup */
+.setup-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:20px;align-items:start}
+@media (max-width:880px){.setup-grid{grid-template-columns:minmax(0,1fr)}}
+.player-inputs{display:flex;flex-direction:column;gap:8px}
+.player-row{display:flex;gap:8px;align-items:center}
+.player-row .num{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--panel-2);font:700 14px var(--font-display);flex:none}
+.player-row input{flex:1}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;align-self:flex-start}
+.seg button{background:transparent;border:0;padding:9px 18px;cursor:pointer;font:700 18px var(--font-display);color:var(--muted);min-width:52px}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button[aria-pressed="true"]{background:var(--fg);color:var(--bg)}
+.calib-state{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border-radius:8px;background:var(--panel-2)}
+.calib-state .pill{font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:5px}
+.pill.ok{background:var(--green-soft);color:var(--green)}
+.pill.no{background:var(--amber-soft);color:var(--amber)}
+.tips{border-top:1px solid var(--line);padding-top:12px}
+.tips summary{cursor:pointer;font-weight:600}
+.tips ul{margin:10px 0 0;padding-left:20px;color:var(--muted);display:flex;flex-direction:column;gap:6px;max-width:68ch}
+.tips b{color:var(--fg);font-weight:600}
+
+.cam-wrap{position:relative;border-radius:8px;overflow:hidden;background:#000;min-height:120px}
+.cam-wrap canvas{display:block;width:100%;height:auto;max-width:100%}
+.cam-empty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--muted);padding:16px;background:var(--panel-2)}
+
+/* Kalibrierung */
+.calib-layout{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media (max-width:960px){.calib-layout{grid-template-columns:minmax(0,1fr)}}
+.calib-stage{position:relative;background:#000;border-radius:var(--r);overflow:hidden;min-height:200px}
+.calib-stage canvas{display:block;width:100%;height:auto;cursor:crosshair;touch-action:none}
+.cal-points{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.cal-points li{display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:8px;background:var(--panel-2);border:1px solid transparent}
+.cal-points li.cur{border-color:var(--amber)}
+.cal-points .n{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font:700 14px var(--font-display);background:var(--bg);flex:none}
+.cal-points li.done .n{background:var(--amber);color:var(--bg)}
+.cal-points .t{font:600 18px/1 var(--font-display);letter-spacing:.04em}
+.cal-points .w{color:var(--muted);font-size:13px;margin-left:auto}
+.mini-board{max-width:220px;margin:0 auto}
+.mini-board svg{display:block;width:100%;height:auto}
+.actions{display:flex;gap:10px;flex-wrap:wrap}
+.actions.col{flex-direction:column}
+.actions.col .btn{width:100%}
+
+/* Spiel */
+.game-grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:980px){.game-grid{grid-template-columns:minmax(0,1fr)}}
+.score-col,.tools-col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.active-card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:20px 24px 22px;position:relative;overflow:hidden;min-width:0}
+.active-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.thrower{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--red)}
+.active-name{font:600 30px/1.05 var(--font-display);letter-spacing:.02em;overflow-wrap:anywhere}
+.legs{display:inline-flex;gap:5px;margin-left:auto;align-items:center}
+.legs i{width:12px;height:12px;border-radius:50%;border:2px solid var(--dim);display:block}
+.legs i.won{background:var(--fg);border-color:var(--fg)}
+.remaining{font:700 clamp(104px,17vw,232px)/.86 var(--font-display);font-variant-numeric:tabular-nums;letter-spacing:-.01em;margin:10px 0 2px}
+.active-card.bust .remaining{color:var(--amber)}
+.checkout{min-height:30px;font:600 22px/1.2 var(--font-display);letter-spacing:.05em;color:var(--green);display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
+.checkout .k{font:700 12px var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.checkout.none{color:var(--dim)}
+.slots{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:16px}
+.slot{min-height:84px;border-radius:10px;border:1px dashed var(--line);background:transparent;color:var(--dim);cursor:pointer;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.slot .v{font:700 38px/1 var(--font-display);letter-spacing:.02em}
+.slot .src{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--dim)}
+.slot.filled{border-style:solid;background:var(--panel-2);color:var(--fg)}
+.slot.dbl{box-shadow:inset 0 -4px 0 var(--red)}
+.slot.trp{box-shadow:inset 0 -4px 0 var(--green)}
+.slot.miss .v{color:var(--muted)}
+.slot.sel{outline:2px solid var(--amber);outline-offset:2px}
+.slot.void{opacity:.4}
+.turn-line{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-top:14px;flex-wrap:wrap}
+.turn-sum{font:600 20px var(--font-display);letter-spacing:.04em;color:var(--muted)}
+.turn-sum b{color:var(--fg);font-size:28px;font-variant-numeric:tabular-nums}
+.bust-tag{font:700 22px var(--font-display);letter-spacing:.12em;text-transform:uppercase;color:var(--amber)}
+.controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.controls .btn{min-height:54px;font-size:16px}
+.table-wrap{overflow-x:auto;background:var(--panel);border:1px solid var(--line);border-radius:var(--r)}
+.players{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.players th{font-size:12px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);text-align:right;padding:10px 14px;border-bottom:1px solid var(--line);white-space:nowrap}
+.players th:first-child,.players td:first-child{text-align:left}
+.players td{padding:12px 14px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+.players tr:last-child td{border-bottom:0}
+.players td.rest{font:700 30px/1 var(--font-display)}
+.players td.name{font-weight:600}
+.players .marker{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:8px;background:transparent;vertical-align:middle}
+.players tr.on .marker{background:var(--red)}
+.players tr.on{background:var(--panel-2)}
+.toggle{display:inline-flex;align-items:center;gap:8px;font-size:14px;color:var(--muted);cursor:pointer}
+.toggle input{accent-color:var(--red);width:16px;height:16px}
+.pad{max-width:440px;margin:0 auto}
+.pad svg{display:block;width:100%;height:auto;touch-action:manipulation;user-select:none}
+.pad svg .seg-path{cursor:pointer}
+.pad svg .seg-path.hov{filter:brightness(1.35)}
+.pad-hint{text-align:center;min-height:22px;margin-top:8px;font-weight:600}
+.pad-hint.sel{color:var(--amber)}
+
+/* Overlays */
+.overlay{position:fixed;inset:0;background:rgba(5,7,6,.74);display:grid;place-items:center;z-index:50;
+  padding:max(24px,env(safe-area-inset-top,0px)) max(16px,env(safe-area-inset-right,0px)) max(24px,env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px))}
+.dialog{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:24px;width:min(560px,100%);max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:16px}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--red)}
+.big-title{font:700 54px/1 var(--font-display);letter-spacing:.02em}
+.stat-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px}
+.stat{background:var(--panel-2);border-radius:8px;padding:10px 12px}
+.stat .k{font-size:11px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.stat .v{font:700 28px/1.1 var(--font-display);font-variant-numeric:tabular-nums}
+.set-row{display:flex;flex-direction:column;gap:6px}
+.set-row .top-line{display:flex;justify-content:space-between;gap:12px;font-weight:600}
+.set-row output{font-variant-numeric:tabular-nums;color:var(--muted)}
+.set-row input[type="range"]{width:100%;accent-color:var(--red)}
+.toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--panel-2);border:1px solid var(--line);padding:11px 16px;border-radius:10px;z-index:60;max-width:calc(100% - 32px);font-weight:500;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+@media (max-width:600px){kbd{display:none}.players th:nth-child(4),.players td:nth-child(4){display:none}.controls .btn{font-size:15px;padding:8px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <div><div class="brand-name">Oche Cam</div><div class="brand-sub">501 · Double Out</div></div>
+    </div>
+    <div class="status" id="status" data-kind="idle" role="status" aria-live="polite"><span class="dot"></span><span id="statusText">Keine Kamera</span></div>
+    <nav class="top-actions">
+      <button class="btn ghost small" id="btnCalib" type="button">Kalibrieren</button>
+      <button class="btn ghost small" id="btnSettings" type="button">Einstellungen</button>
+      <button class="btn ghost small" id="btnMenu" type="button">Neues Spiel</button>
+    </nav>
+  </header>
+
+  <main>
+    <!-- Setup -->
+    <section id="screenSetup" class="screen">
+      <div class="setup-grid">
+        <div class="card stack">
+          <div class="stack" style="gap:8px">
+            <h2>Neues Spiel</h2>
+            <p class="lede">501 mit Double Out. Die Kamera erkennt, wo deine Darts stecken. Jeder Wurf lässt sich mit einem Tipp aufs Board korrigieren.</p>
+          </div>
+          <div class="field">
+            <span class="label">Spieler</span>
+            <div id="playerList" class="player-inputs"></div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn small ghost" id="btnAddPlayer" type="button">+ Spieler</button>
+              <button class="btn small ghost" id="btnRemovePlayer" type="button">– Spieler</button>
+            </div>
+          </div>
+          <div class="field">
+            <span class="label">Legs zum Sieg</span>
+            <div class="seg" id="legChoice" role="group" aria-label="Legs zum Sieg">
+              <button type="button" data-legs="1" aria-pressed="true">1</button>
+              <button type="button" data-legs="2" aria-pressed="false">2</button>
+              <button type="button" data-legs="3" aria-pressed="false">3</button>
+              <button type="button" data-legs="5" aria-pressed="false">5</button>
+            </div>
+          </div>
+          <div class="actions">
+            <button class="btn primary big" id="btnStart" type="button">Spiel starten</button>
+            <button class="btn big" id="btnResume" type="button" hidden>Spiel fortsetzen</button>
+          </div>
+        </div>
+
+        <div class="card stack">
+          <div class="card-head" style="margin:0"><h2>Kamera</h2></div>
+          <div class="field">
+            <label class="label" for="camSelect">Gerät</label>
+            <div class="row">
+              <select id="camSelect"><option value="">Kamera wählen …</option></select>
+              <button class="btn" id="btnCam" type="button">Kamera starten</button>
+            </div>
+          </div>
+          <div class="cam-wrap"><canvas id="setupCanvas" width="1280" height="720"></canvas><div class="cam-empty" id="setupEmpty">Noch keine Kamera aktiv</div></div>
+          <div class="calib-state" id="calibState"></div>
+          <details class="tips" open>
+            <summary>So hängst du die Kamera auf</summary>
+            <ul>
+              <li><b>Schräg, nicht frontal.</b> 40–70 cm vom Board entfernt, von unten oder von der Seite im Winkel von etwa 30–60°. So erscheint jeder Dart als Strich und die Spitze ist eindeutig.</li>
+              <li><b>Nicht vom Abwurf aus filmen.</b> Von vorne verdeckt das Flight die Spitze.</li>
+              <li><b>Ganzes Board im Bild</b>, Kamera fest montieren. Nach dem Kalibrieren nicht mehr bewegen.</li>
+              <li><b>Gleichmäßiges Licht</b>, am besten ein LED-Ring ums Board. Harte Schatten führen zu Fehlerkennungen.</li>
+              <li><b>Ablauf:</b> 3 Darts werfen, ziehen, aus dem Bild gehen. Die App wechselt dann von selbst zum nächsten Spieler.</li>
+            </ul>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- Kalibrierung -->
+    <section id="screenCalib" class="screen" hidden>
+      <div class="calib-layout">
+        <div class="calib-stage"><canvas id="calibCanvas" width="1280" height="720"></canvas><div class="cam-empty" id="calibEmpty">Starte zuerst die Kamera.</div></div>
+        <aside class="card stack calib-side">
+          <h2>Board kalibrieren</h2>
+          <p id="calibHint" class="lede"></p>
+          <ol class="cal-points" id="calPoints"></ol>
+          <div class="mini-board" id="miniBoard" aria-hidden="true"></div>
+          <div class="actions col">
+            <button class="btn primary" id="btnCalSave" type="button" disabled>Kalibrierung speichern</button>
+            <button class="btn ghost" id="btnCalReset" type="button">Punkte neu setzen</button>
+            <button class="btn ghost" id="btnCalBack" type="button">Zurück</button>
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Spiel -->
+    <section id="screenGame" class="screen" hidden>
+      <div class="game-grid">
+        <div class="score-col">
+          <article class="active-card" id="activeCard">
+            <div class="active-head">
+              <span class="thrower">Am Wurf</span>
+              <span class="active-name" id="activeName"></span>
+              <span class="legs" id="activeLegs" aria-label="Gewonnene Legs"></span>
+            </div>
+            <div class="remaining" id="activeLeft">501</div>
+            <div class="checkout" id="checkout"></div>
+            <div class="slots" id="slots"></div>
+            <div class="turn-line">
+              <div class="turn-sum">Aufnahme <b id="turnSum">0</b></div>
+              <div class="bust-tag" id="bustTag" hidden>Bust · überworfen</div>
+            </div>
+          </article>
+          <div class="controls">
+            <button class="btn" id="btnMiss" type="button">Miss <kbd>M</kbd></button>
+            <button class="btn" id="btnUndo" type="button">Rückgängig <kbd>⌫</kbd></button>
+            <button class="btn primary" id="btnNext" type="button"><span id="btnNextLabel">Weiter</span> <kbd>↵</kbd></button>
+          </div>
+          <div class="table-wrap">
+            <table class="players">
+              <thead><tr><th>Spieler</th><th>Rest</th><th>Ø 3 Darts</th><th>Letzte</th><th>Legs</th></tr></thead>
+              <tbody id="playersBody"></tbody>
+            </table>
+          </div>
+        </div>
+        <div class="tools-col">
+          <div class="card">
+            <div class="card-head"><h3>Kamera</h3><label class="toggle"><input type="checkbox" id="chkDebug"> Erkennung einblenden</label></div>
+            <div class="cam-wrap"><canvas id="gameCanvas" width="1280" height="720"></canvas><div class="cam-empty" id="gameEmpty">Ohne Kamera: Würfe einfach unten aufs Board tippen.</div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Board</h3><span class="hint">Tippen trägt ein, Dart-Feld antippen korrigiert</span></div>
+            <div class="pad" id="pad"></div>
+            <div class="pad-hint" id="padHint">&nbsp;</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Leg / Match -->
+<div class="overlay" id="legOverlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="legTitle">
+    <div class="eyebrow" id="legEyebrow">Leg 1</div>
+    <div class="big-title" id="legTitle">Game Shot</div>
+    <p class="lede" id="legText"></p>
+    <div class="stat-grid" id="legStats"></div>
+    <div class="actions">
+      <button class="btn ghost" id="btnLegUndo" type="button">Rückgängig</button>
+      <button class="btn ghost" id="btnLegFix" type="button">Würfe korrigieren</button>
+      <button class="btn ghost" id="btnLegMenu" type="button" hidden>Zum Menü</button>
+      <button class="btn primary" id="btnLegNext" type="button">Nächstes Leg</button>
+    </div>
+  </div>
+</div>
+
+<!-- Einstellungen -->
+<div class="overlay" id="settingsOverlay" hidden>
+  <div class="dialog" role="dialog" aria-modal="true" aria-labelledby="setTitle">
+    <h2 id="setTitle">Einstellungen</h2>
+    <div class="set-row">
+      <div class="top-line"><label for="setThr">Empfindlichkeit</label><output id="outThr"></output></div>
+      <input type="range" id="setThr" min="12" max="60" step="1">
+      <span class="hint">Kleinere Zahl = empfindlicher. Höher stellen, wenn Bildrauschen oder Licht Würfe auslösen.</span>
+    </div>
+    <div class="set-row">
+      <div class="top-line"><label for="setSize">Mindestgröße eines Darts</label><output id="outSize"></output></div>
+      <input type="range" id="setSize" min="0.4" max="2.5" step="0.1">
+      <span class="hint">Höher, wenn kleine Störungen als Dart zählen. Niedriger, wenn Darts übersehen werden.</span>
+    </div>
+    <div class="set-row">
+      <div class="top-line"><label for="setSettle">Beruhigungszeit</label><output id="outSettle"></output></div>
+      <input type="range" id="setSettle" min="200" max="1000" step="50">
+      <span class="hint">So lange muss das Bild nach einem Treffer still sein, bevor ausgewertet wird.</span>
+    </div>
+    <label class="toggle"><input type="checkbox" id="setShadow"> Schatten der Darts ignorieren</label>
+    <label class="toggle"><input type="checkbox" id="setLock"> Kamerabild stabilisieren (neutrale Farben und Schärfe, Belichtung und Fokus fixieren)</label>
+    <label class="toggle"><input type="checkbox" id="setSpeak"> Punkte ansagen</label>
+    <div class="set-row">
+      <div class="top-line"><span>Diagnose</span><output id="outDiag"></output></div>
+      <span class="hint">Die App merkt sich zu jedem Kamerawurf die Bilder. Falsch erkannte Würfe einfach im Spiel korrigieren, dann hier speichern und die Datei zur Analyse weitergeben.</span>
+      <div class="actions"><button class="btn small" id="btnDiag" type="button">Diagnose speichern</button></div>
+    </div>
+    <div class="actions"><button class="btn ghost" id="btnSetDefaults" type="button">Standardwerte</button><button class="btn primary" id="btnSetClose" type="button">Fertig</button></div>
+  </div>
+</div>
+
+<div class="toast" id="toast" hidden></div>
+<video id="video" playsinline muted hidden></video>
+
+<script>
+'use strict';
+/* ================= Board-Geometrie (Maße in mm, y nach oben) ================= */
+const SEGMENTS=[20,1,18,4,13,6,10,15,2,17,3,19,7,16,8,11,14,9,12,5];
+const RING={bull:6.35,outerBull:15.9,trebleIn:99,trebleOut:107,doubleIn:162,doubleOut:170};
+const START_SCORE=501;
+
+function makeHit(seg,mult){
+  const value=seg*mult;
+  let label;
+  if(mult===0||seg===0) label='Miss';
+  else if(seg===25) label=mult===2?'Bull':'25';
+  else label=(mult===3?'T':mult===2?'D':'S')+seg;
+  return {seg:mult?seg:0,mult,value:mult?value:0,label,isDouble:mult===2};
+}
+function hitAt(x,y){
+  const r=Math.hypot(x,y);
+  if(r<=RING.bull) return makeHit(25,2);
+  if(r<=RING.outerBull) return makeHit(25,1);
+  if(r>RING.doubleOut) return makeHit(0,0);
+  const ang=Math.atan2(y,x)*180/Math.PI;
+  const cw=((90-ang+9)%360+360)%360;
+  const seg=SEGMENTS[Math.floor(cw/18)%20];
+  let m=1;
+  if(r>=RING.doubleIn) m=2; else if(r>=RING.trebleIn&&r<=RING.trebleOut) m=3;
+  return makeHit(seg,m);
+}
+// Kalibrierpunkte: Drahtkreuzung am Außenrand des Doppelrings
+const CAL=[
+  {a:81, name:'20 | 1', where:'oben'},
+  {a:-9, name:'6 | 10', where:'rechts'},
+  {a:261,name:'3 | 19', where:'unten'},
+  {a:171,name:'11 | 14',where:'links'}
+].map(p=>({...p,x:170*Math.cos(p.a*Math.PI/180),y:170*Math.sin(p.a*Math.PI/180)}));
+
+/* ================= Lineare Algebra ================= */
+function solveLinear(A,b){
+  const n=b.length, M=A.map((r,i)=>[...r,b[i]]);
+  for(let c=0;c<n;c++){
+    let p=c;
+    for(let r=c+1;r<n;r++) if(Math.abs(M[r][c])>Math.abs(M[p][c])) p=r;
+    if(Math.abs(M[p][c])<1e-12) return null;
+    [M[c],M[p]]=[M[p],M[c]];
+    for(let r=0;r<n;r++){
+      if(r===c) continue;
+      const f=M[r][c]/M[c][c];
+      if(f===0) continue;
+      for(let k=c;k<=n;k++) M[r][k]-=f*M[c][k];
+    }
+  }
+  return M.map((r,i)=>r[n]/r[i]);
+}
+function homography(src,dst){
+  const A=[],b=[];
+  for(let i=0;i<4;i++){
+    const [x,y]=src[i],[u,v]=dst[i];
+    A.push([x,y,1,0,0,0,-u*x,-u*y]); b.push(u);
+    A.push([0,0,0,x,y,1,-v*x,-v*y]); b.push(v);
+  }
+  const h=solveLinear(A,b);
+  return h?[h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1]:null;
+}
+function applyH(H,x,y){
+  const w=H[6]*x+H[7]*y+H[8];
+  return [(H[0]*x+H[1]*y+H[2])/w,(H[3]*x+H[4]*y+H[5])/w,w];
+}
+function invert3(m){
+  const [a,b,c,d,e,f,g,h,i]=m;
+  const A=e*i-f*h,B=-(d*i-f*g),C=d*h-e*g,det=a*A+b*B+c*C;
+  if(Math.abs(det)<1e-15) return null;
+  return [A/det,-(b*i-c*h)/det,(b*f-c*e)/det,
+          B/det,(a*i-c*g)/det,-(a*f-c*d)/det,
+          C/det,-(a*h-b*g)/det,(a*e-b*d)/det];
+}
+const mul3=(A,B)=>{const C=new Array(9).fill(0);for(let r=0;r<3;r++)for(let c=0;c<3;c++)for(let k=0;k<3;k++)C[r*3+c]+=A[r*3+k]*B[k*3+c];return C;};
+// Homographie aus vielen gewichteten Punktpaaren (normalisierte DLT, kleinste Quadrate)
+function fitHomography(src,dst,wt){
+  const n=src.length;if(n<4) return null;
+  const norm=P=>{let mx=0,my=0;for(const p of P){mx+=p[0];my+=p[1];}mx/=n;my/=n;let d=0;for(const p of P)d+=Math.hypot(p[0]-mx,p[1]-my);d=d/n||1;const s=Math.SQRT2/d;return [s,0,-s*mx,0,s,-s*my,0,0,1];};
+  const Ts=norm(src),Td=norm(dst);
+  const M=new Array(64).fill(0),v=new Array(8).fill(0);
+  for(let i=0;i<n;i++){
+    const w=wt?wt[i]:1;if(!(w>0))continue;
+    const x=Ts[0]*src[i][0]+Ts[2],y=Ts[4]*src[i][1]+Ts[5],u=Td[0]*dst[i][0]+Td[2],q=Td[4]*dst[i][1]+Td[5];
+    const r1=[x,y,1,0,0,0,-u*x,-u*y],r2=[0,0,0,x,y,1,-q*x,-q*y];
+    for(let a=0;a<8;a++){v[a]+=w*(r1[a]*u+r2[a]*q);for(let b=0;b<8;b++)M[a*8+b]+=w*(r1[a]*r1[b]+r2[a]*r2[b]);}
+  }
+  const h=solveLinear([...Array(8)].map((_,a)=>M.slice(a*8,a*8+8)),v);if(!h) return null;
+  const Hn=[h[0],h[1],h[2],h[3],h[4],h[5],h[6],h[7],1];
+  const Tdi=invert3(Td);if(!Tdi) return null;
+  const H=mul3(mul3(Tdi,Hn),Ts);return H.map(x=>x/H[8]);
+}
+// Feinkalibrierung: Board-Modell (Ringkanten, Segmentgrenzen) auf das Bild eines leeren Boards legen und
+// die Homographie so anpassen, dass alle Kanten subpixelgenau sitzen. img = {data,w,h,x0,y0}, H in Bildpixeln.
+function refineBoardFit(img,H0,ranges){
+  const {data,w,h,x0,y0}=img;
+  const smp=(x,y)=>{x-=x0+0.5;y-=y0+0.5;if(x<0||y<0||x>=w-1||y>=h-1)return null;const xi=x|0,yi=y|0,fx=x-xi,fy=y-yi,p=(yi*w+xi)*4,q=p+w*4;
+    const o=[0,0,0];for(let c=0;c<3;c++)o[c]=(data[p+c]*(1-fx)+data[p+4+c]*fx)*(1-fy)+(data[q+c]*(1-fx)+data[q+4+c]*fx)*fy;return o;};
+  const wires=[...Array(20)].map((_,i)=>((90-i*18-9)%360+360)%360);
+  const nearWire=a=>wires.some(wa=>{const d=Math.abs(((a-wa)%360+540)%360-180);return d<1.6;});
+  const model=[];
+  for(const r of [15.9,99,107,162,170])for(let a=0;a<360;a+=1.5){if(nearWire(a))continue;const t=a*Math.PI/180;model.push({P:[r*Math.cos(t),r*Math.sin(t)],N:[Math.cos(t),Math.sin(t)]});}
+  for(const wa of wires){const t=wa*Math.PI/180;for(let r=22;r<=156;r+=2.5){if(r>94&&r<112)continue;model.push({P:[r*Math.cos(t),r*Math.sin(t)],N:[-Math.sin(t),Math.cos(t)]});}}
+  let H=H0,res=null;
+  for(const range of (ranges||[7,4,2.5,2])){
+    const src=[],dst=[],wt=[],errs=[];
+    for(const m of model){
+      const p=applyH(H,m.P[0],m.P[1]),q=applyH(H,m.P[0]+m.N[0],m.P[1]+m.N[1]);
+      let nx=q[0]-p[0],ny=q[1]-p[1];const L=Math.hypot(nx,ny);if(!(L>0.05))continue;nx/=L;ny/=L;
+      let best=-1,bs=0;const g=[];
+      for(let s=-range;s<=range+1e-9;s+=0.5){const A=smp(p[0]+nx*(s+0.75),p[1]+ny*(s+0.75)),B=smp(p[0]+nx*(s-0.75),p[1]+ny*(s-0.75));
+        const v=A&&B?Math.abs(A[0]-B[0])+Math.abs(A[1]-B[1])+Math.abs(A[2]-B[2]):0;g.push(v);if(v>best){best=v;bs=s;}}
+      if(best<60) continue;
+      // Schwerpunkt der Kantenstärke um das Maximum: Auf den Feldgrenzen sitzt ein Draht mit zwei Kanten,
+      // gesucht ist dessen Mitte und nicht eine der beiden Kanten
+      const i=Math.round((bs+range)/0.5);let sw=0,ss=0;
+      for(let j=Math.max(0,i-3);j<=Math.min(g.length-1,i+3);j++){const v=Math.max(0,g[j]-best*0.35);sw+=v;ss+=v*(j*0.5-range);}
+      const s=sw>0?ss/sw:bs;
+      src.push(m.P);dst.push([p[0]+nx*s,p[1]+ny*s]);errs.push(Math.abs(s));wt.push(1);
+    }
+    if(src.length<60) return null;
+    // Robust: Huber-Gewichte über die Restfehler, zwei Durchgänge
+    let Hn=fitHomography(src,dst,wt);if(!Hn) return null;
+    for(let it=0;it<3;it++){
+      const r=src.map((P,i)=>{const p=applyH(Hn,P[0],P[1]);return Math.hypot(p[0]-dst[i][0],p[1]-dst[i][1]);});
+      const sr=[...r].sort((a,b)=>a-b),med=sr[sr.length>>1]||0.5,k=Math.max(0.7,2.5*med);
+      for(let i=0;i<r.length;i++)wt[i]=r[i]<=k?1:(r[i]<3*k?k/r[i]:0);
+      const H2=fitHomography(src,dst,wt);if(!H2)break;Hn=H2;
+      const inl=r.filter(x=>x<=k);res={n:src.length,inliers:inl.length,rms:Math.sqrt(inl.reduce((a,x)=>a+x*x,0)/Math.max(1,inl.length))};
+    }
+    H=Hn;
+  }
+  return res?{H,...res,model:model.length}:null;
+}
+const vAdd=(a,b)=>[a[0]+b[0],a[1]+b[1],a[2]+b[2]];
+const vSub=(a,b)=>[a[0]-b[0],a[1]-b[1],a[2]-b[2]];
+const vScale=(a,s)=>[a[0]*s,a[1]*s,a[2]*s];
+const vDot=(a,b)=>a[0]*b[0]+a[1]*b[1]+a[2]*b[2];
+const vCross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const vNorm=a=>Math.hypot(a[0],a[1],a[2]);
+
+// Kamerapose aus der Homographie (Brennweite geschätzt, Bildmitte als Hauptpunkt)
+function estimatePose(H,w,h){
+  const cx=w/2,cy=h/2;
+  const ctr=v=>[v[0]-cx*v[2],v[1]-cy*v[2],v[2]];
+  const a=ctr([H[0],H[3],H[6]]), b=ctr([H[1],H[4],H[7]]), c=ctr([H[2],H[5],H[8]]);
+  const ok=f=>Number.isFinite(f)&&f>0.3*w&&f<5*w;
+  let f=Math.sqrt(-(a[0]*b[0]+a[1]*b[1])/(a[2]*b[2]));
+  if(!ok(f)) f=Math.sqrt(((a[0]*a[0]+a[1]*a[1])-(b[0]*b[0]+b[1]*b[1]))/(b[2]*b[2]-a[2]*a[2]));
+  if(!ok(f)) f=0.9*w;
+  const kin=v=>[v[0]/f,v[1]/f,v[2]];
+  let r1=kin(a), r2=kin(b), t=kin(c);
+  const lam=(vNorm(r1)+vNorm(r2))/2;
+  r1=vScale(r1,1/vNorm(r1)); r2=vScale(r2,1/vNorm(r2)); t=vScale(t,1/lam);
+  if(t[2]<0){ r1=vScale(r1,-1); r2=vScale(r2,-1); t=vScale(t,-1); }
+  r2=vSub(r2,vScale(r1,vDot(r1,r2))); r2=vScale(r2,1/vNorm(r2));
+  const r3=vCross(r1,r2); // zeigt aus dem Board heraus Richtung Kamera
+  return {f,cx,cy,r1,r2,r3,t};
+}
+function poseProject(P,bx,by,bz){
+  const X=vAdd(vAdd(vAdd(vScale(P.r1,bx),vScale(P.r2,by)),vScale(P.r3,bz)),P.t);
+  return [P.f*X[0]/X[2]+P.cx,P.f*X[1]/X[2]+P.cy];
+}
+
+/* ================= Checkout-Wege ================= */
+const THROWS=(()=>{const t=[];for(let s=1;s<=20;s++)t.push(makeHit(s,1),makeHit(s,2),makeHit(s,3));t.push(makeHit(25,1),makeHit(25,2));return t;})();
+const DOUBLE_BY_VALUE={};THROWS.forEach(h=>{if(h.isDouble)DOUBLE_BY_VALUE[h.value]=h;});
+const DOUBLE_PREF=[20,16,8,18,12,10,14,4,6,2,19,17,15,13,11,9,7,5,3,1];
+const finishCost=h=>h.seg===25?8:DOUBLE_PREF.indexOf(h.seg)*0.6;
+function setupCost(h){
+  if(h.mult===3) return h.seg===20?0:h.seg===19?0.3:h.seg===18?0.8:h.seg===17?1:1.4+(20-h.seg)*0.03;
+  if(h.mult===1) return h.seg===25?2.4:1+(h.seg===20?0:0.05);
+  return h.seg===25?2.8:2.2;
+}
+function bestRoute(score,darts){
+  let best=null;
+  const take=(r,c)=>{if(!best||c<best.c-1e-9)best={r,c};};
+  const d1=DOUBLE_BY_VALUE[score];
+  if(d1) take([d1],finishCost(d1)+4);
+  if(darts>=2) for(const a of THROWS){const d=DOUBLE_BY_VALUE[score-a.value];if(d)take([a,d],setupCost(a)+finishCost(d)+8);}
+  if(darts>=3) for(const a of THROWS){const ra=score-a.value;if(ra<4)continue;for(const b of THROWS){const d=DOUBLE_BY_VALUE[ra-b.value];if(d)take([a,b,d],setupCost(a)*1.01+setupCost(b)+finishCost(d)+12);}}
+  return best?best.r.map(h=>h.label):null;
+}
+const CHECKOUTS=(()=>{const t={};for(let s=2;s<=170;s++)t[s]=[null,bestRoute(s,1),bestRoute(s,2),bestRoute(s,3)];return t;})();
+
+/* ================= Einstellungen ================= */
+const SETTINGS_VER=2;
+const DEFAULTS={ver:SETTINGS_VER,threshold:26,size:1,settle:350,shadow:true,lock:true,speak:false,debug:false};
+const store={
+  get(k,d){try{const v=localStorage.getItem('ochecam.'+k);return v==null?d:JSON.parse(v);}catch(e){return d;}},
+  set(k,v){try{localStorage.setItem('ochecam.'+k,JSON.stringify(v));}catch(e){}},
+  del(k){try{localStorage.removeItem('ochecam.'+k);}catch(e){}}
+};
+let settings=(()=>{const s=store.get('settings',{});
+  // Ältere Versionen hatten den Schattenfilter aus; Schatten sind die häufigste Fehlerquelle
+  if((s.ver||1)<2){s.shadow=true;s.ver=SETTINGS_VER;}
+  return {...DEFAULTS,...s};})();
+
+/* ================= Erkennung ================= */
+const PROC_W=640, MASK_R=300;
+function dilate(src,w,h,r){
+  const tmp=new Uint8Array(w*h), out=new Uint8Array(w*h);
+  for(let y=0;y<h;y++){const o=y*w;let last=-1e9;
+    for(let x=0;x<w;x++){if(src[o+x])last=x;if(x-last<=r)tmp[o+x]=1;}
+    last=1e9;for(let x=w-1;x>=0;x--){if(src[o+x])last=x;if(last-x<=r)tmp[o+x]=1;}}
+  for(let x=0;x<w;x++){let last=-1e9;
+    for(let y=0;y<h;y++){if(tmp[y*w+x])last=y;if(y-last<=r)out[y*w+x]=1;}
+    last=1e9;for(let y=h-1;y>=0;y--){if(tmp[y*w+x])last=y;if(last-y<=r)out[y*w+x]=1;}}
+  return out;
+}
+
+class Detector{
+  constructor(cb){
+    this.cb=cb;
+    this.cv=document.createElement('canvas');
+    this.cx=this.cv.getContext('2d',{willReadFrequently:true});
+    this.ready=false; this.enabled=false; this.takeout=false;
+    this.phase='idle'; this.needSync=true; this.debug=null; this.frameNo=0;
+  }
+  configure(vw,vh,pts){
+    this.ready=false;
+    if(!vw||!vh||!pts) return false;
+    this.w=PROC_W; this.h=Math.round(PROC_W*vh/vw);
+    this.cv.width=this.w; this.cv.height=this.h;
+    const dst=pts.map(p=>[p[0]*this.w,p[1]*this.h]);
+    const H=homography(CAL.map(c=>[c.x,c.y]),dst); if(!H) return false;
+    const Hi=invert3(H); if(!Hi) return false;
+    this.H=H; this.Hi=Hi; this.pose=estimatePose(H,this.w,this.h);
+    const c=applyH(H,0,0);
+    this.center=c;
+    this.rpx=dst.reduce((s,p)=>s+Math.hypot(p[0]-c[0],p[1]-c[1]),0)/4;
+    const s0=Math.sign(applyH(Hi,c[0],c[1])[2]);
+    const idx=[];
+    for(let y=0;y<this.h;y++)for(let x=0;x<this.w;x++){
+      const b=applyH(Hi,x+.5,y+.5);
+      if(Math.sign(b[2])!==s0) continue;
+      if(Math.hypot(b[0],b[1])<=MASK_R) idx.push(y*this.w+x);
+    }
+    this.maskIdx=Int32Array.from(idx);
+    this.bin=new Uint8Array(this.w*this.h);
+    this.area=Math.PI*this.rpx*this.rpx;
+    this.noiseHist=[];this.noiseThr=0;
+    // Volle Kameraauflösung für die Feinsuche der Spitze (nur Board-Ausschnitt)
+    this.fw=vw;this.fh=vh;this.fs=vw/this.w;
+    if(!this.fcv){this.fcv=document.createElement('canvas');this.fcx=this.fcv.getContext('2d',{willReadFrequently:true});}
+    this.fcv.width=vw;this.fcv.height=vh;
+    {let x0=vw,y0=vh,x1=0,y1=0;for(let k=0;k<72;k++){const a=k/72*Math.PI*2,p=applyH(H,235*Math.cos(a),235*Math.sin(a));
+      x0=Math.min(x0,p[0]);y0=Math.min(y0,p[1]);x1=Math.max(x1,p[0]);y1=Math.max(y1,p[1]);}
+     const s=this.fs;x0=Math.max(0,Math.floor(x0*s-40));y0=Math.max(0,Math.floor(y0*s-40));x1=Math.min(vw,Math.ceil(x1*s+40));y1=Math.min(vh,Math.ceil(y1*s+40));
+     this.fbox=[x0,y0,Math.max(1,x1-x0),Math.max(1,y1-y0)];}
+    this.refFull=null;
+    this.apply(settings);
+    this.ready=true; this.resync();
+    return true;
+  }
+  // Kalibrierung nachführen, ohne Referenzbilder zu verwerfen (mitten in der Aufnahme möglich).
+  // Die Board-Maske bleibt, sie ist großzügig (Radius 300 mm) und verträgt kleine Verschiebungen.
+  setCalib(pts){
+    if(!this.ready||!pts) return false;
+    const dst=pts.map(p=>[p[0]*this.w,p[1]*this.h]);
+    const H=homography(CAL.map(c=>[c.x,c.y]),dst); if(!H) return false;
+    const Hi=invert3(H); if(!Hi) return false;
+    this.H=H; this.Hi=Hi; this.pose=estimatePose(H,this.w,this.h);
+    const c=applyH(H,0,0);this.center=c;
+    this.rpx=dst.reduce((s,p)=>s+Math.hypot(p[0]-c[0],p[1]-c[1]),0)/4;
+    return true;
+  }
+  apply(s){
+    if(!this.area) return;
+    const A=this.area;
+    this.userThr=s.threshold;
+    this.thr=Math.max(this.userThr,this.noiseThr||0);
+    this.minDart=Math.max(18,0.0016*A*s.size);
+    this.maxDart=0.06*A;
+    this.bigPx=0.075*A;
+    this.motionPx=Math.max(12,0.0009*A);
+    this.clearPx=this.minDart*0.9;
+    this.settleMs=s.settle;
+    this.shadow=!!s.shadow;
+  }
+  resync(){this.needSync=true;this.phase='idle';}
+  // Bildrauschen zwischen zwei ruhigen Frames: 99,8-%-Quantil der Pixeldifferenz
+  noiseLevel(A,B){
+    const idx=this.maskIdx,hist=new Uint32Array(256);let n=0;
+    for(let i=0;i<idx.length;i+=3){const p=idx[i]*4;
+      const m=Math.max(Math.abs(A[p]-B[p]),Math.abs(A[p+1]-B[p+1]),Math.abs(A[p+2]-B[p+2]));hist[m]++;n++;}
+    let acc=0;const lim=n*0.998;for(let v=0;v<256;v++){acc+=hist[v];if(acc>=lim)return v;}
+    return 255;
+  }
+  updateNoise(F){
+    (this.noiseHist||(this.noiseHist=[])).push(this.noiseLevel(F,this.prev));
+    if(this.noiseHist.length>9) this.noiseHist.shift();
+    const s=[...this.noiseHist].sort((a,b)=>a-b),med=s[s.length>>1];
+    this.noiseThr=Math.min(70,Math.ceil(med*1.35)+2);
+    this.thr=Math.max(this.userThr,this.noiseThr);
+  }
+  grab(video){
+    this.cx.drawImage(video,0,0,this.w,this.h);
+    return this.cx.getImageData(0,0,this.w,this.h).data;
+  }
+  grabFull(video){
+    if(!video||!this.fbox) return null;
+    try{this.fcx.drawImage(video,0,0,this.fw,this.fh);const b=this.fbox;return {x0:b[0],y0:b[1],w:b[2],h:b[3],data:this.fcx.getImageData(b[0],b[1],b[2],b[3]).data};}
+    catch(e){return null;}
+  }
+  // Zählt veränderte Pixel zwischen A (aktuell) und B (Referenz) innerhalb der Board-Maske
+  diff(A,B,bin){
+    const idx=this.maskIdx, thr=this.thr, n=idx.length;
+    let sa=0,sb=0;
+    for(let i=0;i<n;i+=7){const p=idx[i]*4;sa+=A[p]+A[p+1]+A[p+2];sb+=B[p]+B[p+1]+B[p+2];}
+    const g=sb>0?sa/sb:1;
+    if(bin) bin.fill(0);
+    let cnt=0;
+    for(let i=0;i<n;i++){
+      const q=idx[i],p=q*4;
+      const r0=B[p]*g,g0=B[p+1]*g,b0=B[p+2]*g;
+      const dr=A[p]-r0,dg=A[p+1]-g0,db=A[p+2]-b0;
+      const m=Math.max(dr<0?-dr:dr,dg<0?-dg:dg,db<0?-db:db);
+      if(m<thr) continue;
+      if(this.shadow&&dr<0&&dg<0&&db<0){
+        const kr=(A[p]+2)/(r0+2),kg=(A[p+1]+2)/(g0+2),kb=(A[p+2]+2)/(b0+2);
+        const lo=Math.min(kr,kg,kb),hi=Math.max(kr,kg,kb);
+        if(lo>0.45&&hi<0.93&&hi-lo<0.12) continue;
+      }
+      cnt++; if(bin) bin[q]=1;
+    }
+    return cnt;
+  }
+  // Wie diff(), aber unempfindlich gegen Verschiebungen um 1 Pixel (Board wackelt beim Treffer
+  // oder beim Ziehen): Ein Pixel zählt nur, wenn er sich von allen Nachbarn im Referenzbild unterscheidet.
+  diffTol(A,B,bin){
+    const idx=this.maskIdx, thr=this.thr, n=idx.length, W=this.w, N=W*this.h;
+    let sa=0,sb=0;
+    for(let i=0;i<n;i+=7){const p=idx[i]*4;sa+=A[p]+A[p+1]+A[p+2];sb+=B[p]+B[p+1]+B[p+2];}
+    const g=sb>0?sa/sb:1, offs=[-W-1,-W,-W+1,-1,1,W-1,W,W+1];
+    if(bin) bin.fill(0);
+    let cnt=0;
+    for(let i=0;i<n;i++){
+      const q=idx[i],p=q*4,a0=A[p],a1=A[p+1],a2=A[p+2];
+      const r0=B[p]*g,g0=B[p+1]*g,b0=B[p+2]*g;
+      const dr=a0-r0,dg=a1-g0,db=a2-b0;
+      if(Math.max(dr<0?-dr:dr,dg<0?-dg:dg,db<0?-db:db)<thr) continue;
+      let near=false;
+      for(let k=0;k<8;k++){const qq=q+offs[k];if(qq<0||qq>=N)continue;const r=qq*4;
+        const e0=a0-B[r]*g,e1=a1-B[r+1]*g,e2=a2-B[r+2]*g;
+        if(Math.max(e0<0?-e0:e0,e1<0?-e1:e1,e2<0?-e2:e2)<thr){near=true;break;}}
+      if(near) continue;
+      if(this.shadow&&dr<0&&dg<0&&db<0){
+        const kr=(a0+2)/(r0+2),kg=(a1+2)/(g0+2),kb=(a2+2)/(b0+2);
+        const lo=Math.min(kr,kg,kb),hi=Math.max(kr,kg,kb);
+        if(lo>0.45&&hi<0.93&&hi-lo<0.12) continue;
+      }
+      cnt++; if(bin) bin[q]=1;
+    }
+    return cnt;
+  }
+  // Ist das Board wieder leer? Dünne Kantenreste (Board leicht verrutscht) zählen nicht, nur flächige Reste wie Flights.
+  isClear(F){
+    const W=this.w,m=this.emptyBin||(this.emptyBin=new Uint8Array(W*this.h));
+    const n=this.diffTol(F,this.empty,m);
+    if(n<this.clearPx) return true;
+    if(n>this.clearPx*8) return false;
+    let solid=0;const idx=this.maskIdx;
+    for(let i=0;i<idx.length;i++){const q=idx[i];if(m[q]&&m[q-1]&&m[q+1]&&m[q-W]&&m[q+W])solid++;}
+    return solid<Math.max(6,this.clearPx*0.15);
+  }
+  tick(video,now){
+    if(!this.ready||!this.enabled||video.readyState<2) return;
+    const F=this.grab(video);
+    this.frameNo++;
+    this._video=video;
+    if(this.needSync||!this.prev){
+      this.prev=F;this.ref=F;this.empty=F;this.needSync=false;this.phase='idle';this.refFull=this.grabFull(video);
+      this.cb.status(this.takeout?'takeout':'ready');
+      return;
+    }
+    if(this.phase==='idle'&&(this.frameNo%10===0||(this.noiseHist||[]).length<5)) this.updateNoise(F);
+    const mov=this.diff(F,this.prev,null),P=this.prev;
+    this.prev=F;
+    if(this.phase==='idle'){
+      if(mov>this.motionPx){
+        this.phase='active';this.peak=0;this.still=0;this.activeSince=now;this.cb.status('motion');
+      }else if(this.frameNo%12===0){
+        // Sicherheitsnetz: Änderung ohne erkannte Bewegung
+        const n=this.takeout?0:this.diffTol(F,this.ref,null);
+        if(this.takeout? this.cb.turnDarts()>0 && this.empty!==this.ref && this.isClear(F) : n>this.minDart*1.4){
+          this.phase='active';this.peak=n;this.still=now;this.activeSince=now;
+        }
+      }
+    }
+    if(this.phase==='active'){
+      const vsRef=this.diff(F,this.ref,null);
+      if(vsRef>this.peak) this.peak=vsRef;
+      if(mov<=this.motionPx*0.6){
+        if(!this.still) this.still=now;
+        if(now-this.still>=this.settleMs){this.phase='idle';this.evaluate(F);}
+      }else this.still=0;
+      // Hängt die Bewegung fest (Kamera rauscht stärker als beim Start gemessen, z. B. nach dem
+      // Fixieren von Belichtung/Schärfe), das Rauschen neu messen. Nach 6 s trotzdem auswerten.
+      const dur=now-(this.activeSince||now);
+      if(this.phase==='active'&&dur>2500&&this.frameNo%5===0&&P){
+        const lvl=this.noiseLevel(F,P);
+        (this.noiseHist||(this.noiseHist=[])).push(lvl);if(this.noiseHist.length>9)this.noiseHist.shift();
+        this.noiseThr=Math.min(70,Math.max(this.noiseThr||0,Math.ceil(lvl*1.35)+2));
+        this.thr=Math.max(this.userThr,this.noiseThr);
+      }
+      if(this.phase==='active'&&dur>6000){this.phase='idle';this.evaluate(F);}
+    }
+  }
+  evaluate(F){
+    // Vollbild zum selben Zeitpunkt; wird zur neuen Vollbild-Referenz, wenn F zur Referenz wird
+    this._curFull=this.grabFull(this._video);
+    this.evaluateCore(F);
+    if(this.ref===F) this.refFull=this._curFull;
+  }
+  evaluateCore(F){
+    const big=this.peak>this.bigPx;
+    const nRef=this.diff(F,this.ref,this.bin);
+    if(big||this.takeout){
+      if(this.isClear(F)){
+        this.ref=F;this.empty=F;
+        this.cb.status(this.takeout?'takeout':'ready');
+        this.cb.cleared();
+        return;
+      }
+      if(this.takeout){this.cb.status('takeout');return;}
+      if(nRef<this.minDart){this.cb.status('ready');return;}
+      this.ref=F;
+      if(this.cb.turnDarts()===0){this.empty=F;this.cb.status('ready');}
+      else this.cb.status('warn','Board verändert – Wurf bitte prüfen');
+      return;
+    }
+    if(nRef<this.minDart){
+      if(nRef<this.minDart*0.4) this.ref=F;
+      this.cb.status('ready');return;
+    }
+    if(nRef>this.maxDart){
+      this.ref=F;
+      this.cb.status('warn','Große Änderung – Wurf bitte antippen');
+      return;
+    }
+    // Für die Spitzensuche: Referenzbild und Lage der schon steckenden Darts (Verdeckung erklären)
+    this._ref=this.ref;this._prevMask=null;
+    if(this.empty!==this.ref){
+      const pm=new Uint8Array(this.w*this.h);this.diff(this.ref,this.empty,pm);this._prevMask=dilate(pm,this.w,this.h,2);
+    }
+    const blob=this.findDart(this.bin);
+    if(!blob){this.ref=F;this.cb.status('warn','Dart nicht gefunden – bitte antippen');return;}
+    // Herausgefallener Dart? Dann sieht die Stelle wieder aus wie das leere Board.
+    if(this.empty!==this.ref&&this.similarTo(F,this.empty,blob)>0.7){
+      this.ref=F;this.cb.status('warn','Dart herausgefallen? Nichts gezählt');return;
+    }
+    // Pixelindex -> Bildkoordinate: Pixel i reicht von i bis i+1, seine Mitte liegt bei i+0,5
+    const b=applyH(this.Hi,blob.tip[0]+0.5,blob.tip[1]+0.5);
+    const hit=hitAt(b[0],b[1]);
+    this.ref=F;
+    this.debug={...blob,w:this.w,h:this.h};
+    this.cb.dart(hit,{bx:b[0],by:b[1],px:(blob.tip[0]+0.5)/this.w,py:(blob.tip[1]+0.5)/this.h,method:blob.method});
+  }
+  similarTo(F,E,blob){
+    const xs=blob.xs,ys=blob.ys,w=this.w;let same=0;
+    for(let i=0;i<xs.length;i++){const p=(ys[i]*w+xs[i])*4;
+      const m=Math.max(Math.abs(F[p]-E[p]),Math.abs(F[p+1]-E[p+1]),Math.abs(F[p+2]-E[p+2]));
+      if(m<this.thr) same++;}
+    return xs.length?same/xs.length:0;
+  }
+  findDart(bin){
+    const w=this.w,h=this.h,idx=this.maskIdx;
+    let x0=w,y0=h,x1=-1,y1=-1;
+    for(let i=0;i<idx.length;i++){const q=idx[i];if(!bin[q])continue;const x=q%w,y=(q-x)/w;
+      if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
+    if(x1<0) return null;
+    x0=Math.max(0,x0-5);y0=Math.max(0,y0-5);x1=Math.min(w-1,x1+5);y1=Math.min(h-1,y1+5);
+    const bw=x1-x0+1,bh=y1-y0+1,N=bw*bh;
+    const loc=new Uint8Array(N);
+    for(let y=0;y<bh;y++)for(let x=0;x<bw;x++)loc[y*bw+x]=bin[(y+y0)*w+x+x0];
+    // Einzelpixel entfernen
+    const clean=new Uint8Array(N);
+    for(let y=1;y<bh-1;y++)for(let x=1;x<bw-1;x++){const i=y*bw+x;if(!loc[i])continue;
+      const c=loc[i-bw-1]+loc[i-bw]+loc[i-bw+1]+loc[i-1]+loc[i+1]+loc[i+bw-1]+loc[i+bw]+loc[i+bw+1];
+      if(c>=2)clean[i]=1;}
+    const dil=dilate(clean,bw,bh,4);
+    // Zusammenhangskomponenten auf der dilatierten Maske
+    const lab=new Int32Array(N);let nl=0;const sizes=[0],cxs=[0],cys=[0];const st=[];
+    for(let i=0;i<N;i++){
+      if(!dil[i]||lab[i])continue;
+      nl++;let sz=0,sx=0,sy=0;st.push(i);lab[i]=nl;
+      while(st.length){const j=st.pop();if(clean[j]){sz++;sx+=j%bw;sy+=(j/bw)|0;}
+        const jx=j%bw;
+        if(jx>0&&dil[j-1]&&!lab[j-1]){lab[j-1]=nl;st.push(j-1);}
+        if(jx<bw-1&&dil[j+1]&&!lab[j+1]){lab[j+1]=nl;st.push(j+1);}
+        if(j>=bw&&dil[j-bw]&&!lab[j-bw]){lab[j-bw]=nl;st.push(j-bw);}
+        if(j<N-bw&&dil[j+bw]&&!lab[j+bw]){lab[j+bw]=nl;st.push(j+bw);}}
+      sizes.push(sz);cxs.push(sz?sx/sz:0);cys.push(sz?sy/sz:0);
+    }
+    let best=0,total=0;for(let l=1;l<=nl;l++){total+=sizes[l];if(sizes[l]>sizes[best])best=l;}
+    if(!best||total<this.minDart*0.5) return null;
+    // Ein Dart zerfällt oft in Teile (z. B. schwarzer Schaft vor schwarzem Rand ist unsichtbar).
+    // Alle nennenswerten Teile in Reichweite gehören zum selben neuen Dart.
+    const keep=new Uint8Array(nl+1);keep[best]=1;
+    const reach=this.rpx*1.1,minPart=Math.max(8,total*0.03);
+    for(let l=1;l<=nl;l++)if(l!==best&&sizes[l]>=minPart&&Math.hypot(cxs[l]-cxs[best],cys[l]-cys[best])<reach)keep[l]=1;
+    const xs=[],ys=[];
+    for(let i=0;i<N;i++)if(clean[i]&&keep[lab[i]]){xs.push(i%bw+x0);ys.push(((i/bw)|0)+y0);}
+    const n=xs.length;
+    let mx=0,my=0;for(let i=0;i<n;i++){mx+=xs[i];my+=ys[i];}mx/=n;my/=n;
+    // Bevorzugt: gerade Dart-Linie in erwarteter Richtung suchen (Schatten und Störungen fallen heraus)
+    const line=this.lineTip(xs,ys,mx,my);
+    if(line){
+      const rt=this.refineTip(line.tip,line.dir,mx,my);
+      return {tip:rt.tip,tip0:line.tip,ext:rt.ext,end:rt.end,xs,ys,axis:[-line.dir[0],-line.dir[1]],method:'Linie',mean:[mx,my],inl:{xs:line.ix,ys:line.iy}};
+    }
+    let sxx=0,syy=0,sxy=0;
+    for(let i=0;i<n;i++){const dx=xs[i]-mx,dy=ys[i]-my;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy;}
+    sxx/=n;syy/=n;sxy/=n;
+    const tr=sxx+syy,det=sxx*syy-sxy*sxy,disc=Math.sqrt(Math.max(0,tr*tr/4-det));
+    const l1=tr/2+disc,l2=Math.max(1e-6,tr/2-disc);
+    let vx,vy;
+    if(Math.abs(sxy)>1e-9){vx=l1-syy;vy=sxy;}else if(sxx>=syy){vx=1;vy=0;}else{vx=0;vy=1;}
+    const vl=Math.hypot(vx,vy);vx/=vl;vy/=vl;
+    const elong=Math.sqrt(l1/l2);
+    // Richtung "aus dem Board heraus" an dieser Stelle im Bild
+    const bc=applyH(this.Hi,mx,my);
+    const p0=poseProject(this.pose,bc[0],bc[1],0),p1=poseProject(this.pose,bc[0],bc[1],40);
+    let ox=p1[0]-p0[0],oy=p1[1]-p0[1];const oPx=Math.hypot(ox,oy);
+    const q0=applyH(this.H,bc[0],bc[1]),q1=applyH(this.H,bc[0]+40,bc[1]),q2=applyH(this.H,bc[0],bc[1]+40);
+    const inPlane=(Math.hypot(q1[0]-q0[0],q1[1]-q0[1])+Math.hypot(q2[0]-q0[0],q2[1]-q0[1]))/2;
+    const oRatio=oPx/Math.max(1e-6,inPlane);
+    if(oPx>1e-6){ox/=oPx;oy/=oPx;}
+    let ux,uy,method;
+    const dotAx=vx*ox+vy*oy;
+    if(elong>1.8&&oRatio>0.2&&Math.abs(dotAx)>0.3){
+      // Achse des Darts, Spitze ist das Ende gegen die Herausragrichtung
+      ux=dotAx>0?-vx:vx;uy=dotAx>0?-vy:vy;method='Achse';
+    }else if(oRatio>0.2){
+      ux=-ox;uy=-oy;method='Perspektive';
+    }else if(elong>1.5){
+      // Frontal: schmaleres Ende ist die Spitze
+      let lo=Infinity,hi=-Infinity;const s=new Float32Array(n),t=new Float32Array(n);
+      for(let i=0;i<n;i++){s[i]=(xs[i]-mx)*vx+(ys[i]-my)*vy;t[i]=-(xs[i]-mx)*vy+(ys[i]-my)*vx;if(s[i]<lo)lo=s[i];if(s[i]>hi)hi=s[i];}
+      const L=hi-lo,wid=(cut,low)=>{let a=0,b=0,c=0;for(let i=0;i<n;i++){if(low?s[i]<=lo+cut:s[i]>=hi-cut){a++;b+=t[i];c+=t[i]*t[i];}}return a?Math.sqrt(Math.max(0,c/a-(b/a)**2)):0;};
+      const wLo=wid(L*0.2,true),wHi=wid(L*0.2,false);
+      ux=wLo<=wHi?-vx:vx;uy=wLo<=wHi?-vy:vy;method='Form';
+    }else{
+      return {tip:[mx,my],xs,ys,axis:[vx,vy],method:'Mitte',mean:[mx,my]};
+    }
+    // Extrempunkt in Spitzenrichtung, über die äußersten Pixel gemittelt
+    let ext=-Infinity;for(let i=0;i<n;i++){const s=xs[i]*ux+ys[i]*uy;if(s>ext)ext=s;}
+    const band=Math.max(1.5,0.02*Math.sqrt(l1)*4);
+    let tx=0,ty=0,k=0;for(let i=0;i<n;i++){const s=xs[i]*ux+ys[i]*uy;if(s>=ext-band){tx+=xs[i];ty+=ys[i];k++;}}
+    return {tip:[tx/k,ty/k],xs,ys,axis:[ux,uy],method,mean:[mx,my]};
+  }
+  // Feinsuche der Spitze in voller Kameraauflösung. Ein Dart besteht aus breitem Barrel und dünner
+  // Stahlspitze. Je nach Feldfarbe ist mal das eine, mal das andere unsichtbar (dunkler Barrel vor
+  // schwarzem Feld, silberne Spitze vor hellem Feld). Deshalb: sichtbares Ende suchen und an der Breite
+  // erkennen, ob dort die dünne Spitze oder der breite Barrel endet. Endet der Barrel, steckt die
+  // unsichtbare Spitze noch um ihre Länge weiter im Board.
+  refineTip(tip,dir,mx,my){
+    const A=this._curFull,B=this.refFull;
+    const out={tip,ext:0,end:'-'};
+    if(!A||!B||A.w!==B.w||A.h!==B.h) return out;
+    const s=this.fs,ux=-dir[0],uy=-dir[1],nx=-uy,ny=ux,W=A.w,H=A.h,a=A.data,b=B.data;
+    const tx=(tip[0]+0.5)*s-0.5-A.x0,ty=(tip[1]+0.5)*s-0.5-A.y0;
+    // Niedrige Schwelle: Die dünne Spitze hat wenig Kontrast; Rauschen fällt über die Farbprüfung heraus
+    const Td=Math.max(12,this.thr*0.5);
+    const changed=(x,y)=>{x=Math.round(x);y=Math.round(y);if(x<0||y<0||x>=W||y>=H)return 0;const p=(y*W+x)*4;
+      const dr=a[p]-b[p],dg=a[p+1]-b[p+1],db=a[p+2]-b[p+2];
+      if(Math.max(dr<0?-dr:dr,dg<0?-dg:dg,db<0?-db:db)<Td) return 0;
+      const yr=0.3*b[p]+0.59*b[p+1]+0.11*b[p+2],yd=0.3*dr+0.59*dg+0.11*db;
+      // Vor dunklen Flächen (schwarzes Feld, rote/grüne Ringe) ist die Stahlspitze heller als vorher,
+      // ein Schatten dunkler. Dort zählt nur Aufhellung.
+      if(yr<140) return yd>Td?1:0;
+      // Vor hellen Feldern: Schatten dunkeln alle Farbkanäle fast gleich ab, die graue Spitze nicht
+      if(dr<0&&dg<0&&db<0){const kr=(a[p]+2)/(b[p]+2),kg=(a[p+1]+2)/(b[p+1]+2),kb=(a[p+2]+2)/(b[p+2]+2);
+        if(Math.min(kr,kg,kb)>0.35&&Math.max(kr,kg,kb)-Math.min(kr,kg,kb)<0.06) return 0;}
+      return 1;};
+    const E=this.expectedDir(mx,my),pxmm=(E.dartPx||40)*s/140; // Bildpixel pro mm entlang des Darts
+    const hw=Math.max(5,Math.round(6*pxmm));
+    // Breite des Darts quer zur Linie: zusammenhängender Lauf geänderter Pixel um die Mitte
+    const width=t=>{const cx=tx+ux*t,cy=ty+uy*t;let c=0;
+      let on=false;for(let w=-1;w<=1;w++)if(changed(cx+nx*w,cy+ny*w)){on=true;break;}
+      if(!on) return 0;
+      for(let w=0;w<=hw;w++){if(changed(cx+nx*w,cy+ny*w))c++;else if(w>1)break;}
+      for(let w=-1;w>=-hw;w--){if(changed(cx+nx*w,cy+ny*w))c++;else if(w<-1)break;}
+      return c;};
+    // Rückwärtssuche: Die Linie aus dem kleinen Bild kann über eine Lücke hinweg in Bildrauschen
+    // gesprungen sein (z. B. Bull-Einsatz, der beim Treffer daneben mitwackelt). Liegt an der Spitze kein
+    // Dart, zurück Richtung Flight laufen bis zum ersten zusammenhängenden Stück Dart.
+    // Nur rund ums Bull: Dort wackelt der Bull-Einsatz bei Treffern daneben und erzeugt Rauschen. Anderswo
+    // ist eine Lücke vor der Spitze meist die echte, unsichtbare Stahlspitze über einem dunklen Feld.
+    let start=0;
+    const tb=applyH(this.Hi,tip[0]+0.5,tip[1]+0.5);
+    if(this.backtrack!==false&&Math.hypot(tb[0],tb[1])<(this.backtrackR||24)){
+      const need=Math.max(4,Math.round(2.5*pxmm)),lim=Math.round(45*pxmm);let run=0,found=null;
+      for(let t=0;t>=-lim;t--){if(width(t)>0){if(++run>=need){found=t+need-1;break;}}else run=0;}
+      if(found!=null) start=found;
+    }
+    // Sichtbares Ende: von dort aus weiterlaufen, kleine Lücken erlaubt
+    const maxExt=Math.round(30*pxmm),gapMax=this.gapMax!=null?this.gapMax:Math.max(3,Math.round(2*s));
+    let last=start,gap=0;
+    for(let t=start+1;t<=start+maxExt;t++){if(width(t)>0){last=t;gap=0;}else if(++gap>gapMax)break;}
+    // Was endet dort? Breite 3–12 mm hinter dem sichtbaren Ende: dünn = Stahlspitze sichtbar,
+    // breit = Barrel (die Spitze davor ist unsichtbar).
+    const bb=applyH(this.Hi,mx,my),q0=applyH(this.H,bb[0],bb[1]),q1=applyH(this.H,bb[0]+10,bb[1]),q2=applyH(this.H,bb[0],bb[1]+10);
+    const latmm=s*(Math.hypot(q1[0]-q0[0],q1[1]-q0[1])+Math.hypot(q2[0]-q0[0],q2[1]-q0[1]))/20;
+    const wArr=[];
+    for(let t=last-Math.round(12*pxmm);t<=last-Math.round(3*pxmm);t++){const w=width(t);if(w>0)wArr.push(w);}
+    const med=v=>{if(!v.length)return 0;const q=[...v].sort((p,r)=>p-r);return q[q.length>>1];};
+    const wBody=med(wArr),wEnd=wBody/latmm;
+    const thin=wArr.length>0&&wEnd<=5;
+    let extra=0;
+    if(!thin&&this.hiddenTipMm>0) extra=this.hiddenTipMm*pxmm;
+    // Seitliche Feinlage: Mittellinie der geänderten Pixel auf den letzten ~12 mm vor der Spitze
+    // per Ausgleichsgerade bestimmen und bis zur Spitze verlängern (Subpixel statt halber Auflösung)
+    // Ums Bull nicht: Das Rauschen des Bull-Einsatzes verschiebt die Mittellinie seitlich
+    let corr=0;
+    if(this.lateralRefine!==false&&Math.hypot(tb[0],tb[1])>=(this.backtrackR||24)){
+      let n0=0,st=0,sc=0,stt=0,stc=0;
+      for(let t=Math.max(-Math.round(25*pxmm),last-Math.round(12*pxmm));t<=last;t++){
+        const cx=tx+ux*t,cy=ty+uy*t;let c=0,m=0;
+        for(let w=-hw;w<=hw;w++){if(changed(cx+nx*w,cy+ny*w)){c+=w;m++;}}
+        if(m>0&&m<=hw){const cc=c/m;n0++;st+=t;sc+=cc;stt+=t*t;stc+=t*cc;}
+      }
+      if(n0>=4){const den=n0*stt-st*st;const be=den?(n0*stc-st*sc)/den:0,al=(sc-be*st)/n0;corr=Math.max(-3*s,Math.min(3*s,al+be*last));}
+    }
+    // Kanten verlaufen durch Unschärfe; die Schwelle schneidet das Ende etwas zu früh ab
+    const L=last+extra+(this.tipBias!=null?this.tipBias:0.6)*s;
+    out.tip=[(tx+ux*L+nx*corr+A.x0+0.5)/s-0.5,(ty+uy*L+ny*corr+A.y0+0.5)/s-0.5];out.corr=corr/s;out.ext=L/s;out.end=(thin?'Spitze':'Barrel')+' '+wEnd.toFixed(1)+'mm';
+    return out;
+  }
+  // Erwartete Bildrichtung eines steckenden Darts (von der Spitze zum Flight) an Bildpunkt x,y.
+  // Annahme: Dart steht senkrecht aus dem Board und zeigt leicht nach oben (Flight höher als Spitze).
+  expectedDir(x,y){
+    const b=applyH(this.Hi,x,y),t=15*Math.PI/180;
+    const p0=poseProject(this.pose,b[0],b[1],0),q=poseProject(this.pose,b[0],b[1]+100*Math.sin(t),100*Math.cos(t));
+    const o=poseProject(this.pose,b[0],b[1],100);
+    const q1=applyH(this.H,b[0]+30,b[1]),q0=applyH(this.H,b[0],b[1]);
+    let dx=q[0]-p0[0],dy=q[1]-p0[1];const len=Math.hypot(dx,dy);
+    // Verhältnis "herausragend" zu "in der Ebene": klein bei frontaler Kamera
+    return {dx:dx/len,dy:dy/len,dartPx:len*1.4,ratio:Math.hypot(o[0]-p0[0],o[1]-p0[1])/Math.max(1e-6,Math.hypot(q1[0]-q0[0],q1[1]-q0[1])/30*100)};
+  }
+  // RANSAC: Linie in erwarteter Dart-Richtung, bewertet nach ihrer LÄNGE (belegte 1-px-Abschnitte), nicht nach
+  // Pixelzahl. Sonst gewinnt der große Flight jede Linie, und die Spitze bleibt am Flight-Ende hängen.
+  lineTip(xs,ys,mx,my){
+    const n=xs.length;if(n<15) return null;
+    const E=this.expectedDir(mx,my);
+    if(!(E.ratio>0.2)) return null; // frontale Kamera: Richtung nicht aussagekräftig
+    if(E.dartPx<this.rpx*0.35) return null; // Dart erscheint stark verkürzt (Kamera schaut fast entlang des Darts)
+    const maxCos=Math.cos(45*Math.PI/180),tol=Math.max(1.4,this.rpx*0.014);
+    let seed=987654321;const rnd=()=>(seed=(Math.imul(seed,1103515245)+12345)>>>0)/4294967296;
+    const stamp=new Int32Array(4096);let best=null;
+    for(let it=1;it<=500;it++){
+      const a=(rnd()*n)|0,b=(rnd()*n)|0;let vx=xs[b]-xs[a],vy=ys[b]-ys[a];const L=Math.hypot(vx,vy);
+      if(L<this.rpx*0.06) continue;vx/=L;vy/=L;
+      let c=vx*E.dx+vy*E.dy;if(c<0){vx=-vx;vy=-vy;c=-c;}
+      if(c<maxCos) continue;
+      const ax=xs[a],ay=ys[a];let cov=0,cnt=0;
+      for(let i=0;i<n;i++){const dx=xs[i]-ax,dy=ys[i]-ay,d=dx*vy-dy*vx;
+        if(d<tol&&d>-tol){cnt++;const bi=((dx*vx+dy*vy)|0)+2048;if(bi>=0&&bi<4096&&stamp[bi]!==it){stamp[bi]=it;cov++;}}}
+      const sc=cov+0.02*cnt;if(!best||sc>best.sc) best={sc,cov,x0:ax,y0:ay,vx,vy};
+    }
+    if(!best||best.cov<this.rpx*0.12) return null;
+    // Verfeinern: ein Mittelpunkt je 1-px-Abschnitt, Gerade durch diese Punkte (jeder Abschnitt zählt gleich)
+    let pts;
+    for(let r=0;r<3;r++){
+      const bins=new Map();
+      for(let i=0;i<n;i++){const dx=xs[i]-best.x0,dy=ys[i]-best.y0,d=dx*best.vy-dy*best.vx;
+        if(Math.abs(d)<tol*1.3){const k=Math.floor(dx*best.vx+dy*best.vy);const e=bins.get(k)||[0,0,0];e[0]+=xs[i];e[1]+=ys[i];e[2]++;bins.set(k,e);}}
+      pts=[...bins.values()].map(e=>[e[0]/e[2],e[1]/e[2]]);
+      if(pts.length<5) return null;
+      let cx=0,cy=0;for(const p of pts){cx+=p[0];cy+=p[1];}cx/=pts.length;cy/=pts.length;
+      let sxx=0,syy=0,sxy=0;for(const p of pts){const dx=p[0]-cx,dy=p[1]-cy;sxx+=dx*dx;syy+=dy*dy;sxy+=dx*dy;}
+      const tr=sxx+syy,det=sxx*syy-sxy*sxy,l1=tr/2+Math.sqrt(Math.max(0,tr*tr/4-det));
+      let vx,vy;if(Math.abs(sxy)>1e-9){vx=l1-syy;vy=sxy;}else if(sxx>=syy){vx=1;vy=0;}else{vx=0;vy=1;}
+      const L=Math.hypot(vx,vy);vx/=L;vy/=L;if(vx*best.vx+vy*best.vy<0){vx=-vx;vy=-vy;}
+      best={...best,x0:cx,y0:cy,vx,vy};
+    }
+    // Vom Flight-Ende (größtes s) Richtung Spitze laufen. Lücken bis 40 % der Dartlänge sind erlaubt
+    // (durchsichtiger Schaft, dunkler Barrel vor schwarzem Feld), wenn danach wieder ein zusammenhängendes
+    // Stück kommt. Gesamtlänge höchstens 1,3 Dartlängen.
+    const ss=pts.map(p=>(p[0]-best.x0)*best.vx+(p[1]-best.y0)*best.vy).sort((a,b)=>b-a);
+    const small=Math.max(4,this.rpx*0.06),big=Math.max(small,E.dartPx*0.4),bigE=Math.max(big,E.dartPx*0.55),maxSpan=E.dartPx*1.3;
+    // Lücke "erklärbar": dort steckt schon ein Dart (verdeckt den neuen) oder das Feld ist dunkel
+    const W=this.w,H=this.h,R=this._ref,PM=this._prevMask;
+    const explained=(s0,s1)=>{
+      if(!R) return false;let ok=0,tot=0;
+      for(let s=s0+1;s<s1;s+=1){const x=Math.round(best.x0+best.vx*s),y=Math.round(best.y0+best.vy*s);
+        if(x<0||y<0||x>=W||y>=H) return false;const q=y*W+x,p=q*4;tot++;
+        if((PM&&PM[q])||(R[p]+R[p+1]+R[p+2]<3*70)) ok++;}
+      return tot>0&&ok>=tot*0.7;
+    };
+    const endS=ss[0];let tipS=ss[0];
+    for(let i=1;i<ss.length;i++){const g=ss[i-1]-ss[i];
+      if(endS-ss[i]>maxSpan)break;
+      if(g>small){const ex=explained(ss[i],ss[i-1]);if(g>(ex?bigE:big))break;
+        let run=1;for(let j=i+1;j<ss.length&&ss[j-1]-ss[j]<=small;j++)run++;if(run<(ex?2:3))break;}
+      tipS=ss[i];}
+    if(endS-tipS<this.rpx*0.08) return null;
+    const ix=[],iy=[];for(let i=0;i<n;i++){const d=(xs[i]-best.x0)*best.vy-(ys[i]-best.y0)*best.vx;if(Math.abs(d)<tol*1.3){ix.push(xs[i]);iy.push(ys[i]);}}
+    return {tip:[best.x0+best.vx*tipS,best.y0+best.vy*tipS],dir:[best.vx,best.vy],ix,iy,len:endS-tipS};
+  }
+}
+
+/* ================= Spielzustand ================= */
+let game=store.get('game',null);
+let undoStack=[];
+let selected=null; // Index des zu korrigierenden Darts
+
+function newGame(names,legsToWin){
+  game={players:names.map(n=>({name:n,left:START_SCORE,legs:0,scored:0,darts:0,last:null,best:0,checkouts:[]})),
+        legsToWin,legStarter:0,current:0,leg:1,turn:null,phase:'play',winner:null};
+  undoStack=[];selected=null;
+  startTurn();
+}
+function startTurn(){
+  const p=game.players[game.current];
+  game.turn={start:p.left,left:p.left,darts:[],bust:false,checkout:false,done:false};
+  game.phase='play';
+}
+function evalTurn(t){
+  let left=t.start;t.bust=false;t.checkout=false;
+  for(let i=0;i<t.darts.length;i++){
+    const h=t.darts[i].hit,n=left-h.value;
+    if(n<0||n===1||(n===0&&!h.isDouble)){t.bust=true;t.darts.length=i+1;break;}
+    left=n;
+    if(n===0){t.checkout=true;t.darts.length=i+1;break;}
+  }
+  t.left=t.bust?t.start:left;
+  t.done=t.bust||t.checkout||t.darts.length>=3;
+}
+function snapshot(){undoStack.push(JSON.stringify(game));if(undoStack.length>300)undoStack.shift();}
+function persist(){store.set('game',game);}
+
+function addHit(hit,meta={}){
+  if(!game) return false;
+  if(game.phase!=='play'){
+    if(game.phase==='takeout') toast('Aufnahme ist voll. Darts ziehen oder ein Dart-Feld antippen zum Korrigieren.');
+    return false;
+  }
+  snapshot();
+  // Wurde gerade ein Kamerawurf rückgängig gemacht, ist die neue Eingabe dessen Korrektur
+  if(meta.src==='manual'){
+    if(pendingDiag!=null){diag.correct(pendingDiag,hit.label,meta.bx,meta.by);pendingDiag=null;}
+    else diag.note({type:'fehlte',to:hit.label,bx:meta.bx,by:meta.by});
+  }else pendingDiag=null;
+  game.turn.darts.push({hit,...meta});
+  afterChange();
+  return true;
+}
+function setHit(i,hit,meta={}){
+  if(!game) return;
+  if(game.phase==='legover'||game.phase==='matchover'){fixFinishedTurn(i,hit,meta);return;}
+  if(!(game.phase==='play'||game.phase==='takeout')) return;
+  snapshot();
+  const old=game.turn.darts[i];
+  if(old&&old.diag!=null) diag.correct(old.diag,hit.label,meta.bx,meta.by);
+  game.turn.darts[i]={hit,...meta};
+  afterChange();
+}
+let pendingDiag=null;
+// Korrektur nach Leg-/Matchende: Zustand vor dem letzten Dart wiederherstellen, die korrigierte Aufnahme
+// einsetzen und neu auswerten. Ist es dann kein Checkout mehr, geht das Leg einfach weiter.
+function fixFinishedTurn(i,hit,meta){
+  if(!undoStack.length||!game.turn.darts[i]) return;
+  const darts=game.turn.darts.map(d=>({...d}));
+  const old=darts[i];if(old&&old.diag!=null) diag.correct(old.diag,hit.label,meta.bx,meta.by);
+  darts[i]={hit,...meta};
+  const before=JSON.parse(undoStack[undoStack.length-1]);
+  snapshot();
+  game=before;game.turn.darts=darts;
+  hideOverlay('legOverlay');selected=null;
+  afterChange();
+  if(game.phase==='play'||game.phase==='takeout') toast('Korrigiert – das Leg geht weiter.');
+}
+
+/* ================= Diagnose-Mitschnitt =================
+   Merkt sich zu jedem Kamerawurf Bildausschnitte (vorher/nachher) in voller Auflösung und, falls
+   korrigiert, den richtigen Wert. Export als JSON für die Fehleranalyse. Nur im Speicher. */
+const diag={
+  recs:[],nextId:1,MAX:80,
+  crop(img,cx,cy,S){if(!img)return null;const x0=Math.max(img.x0,Math.round(cx-S/2)),y0=Math.max(img.y0,Math.round(cy-S/2));
+    const x1=Math.min(img.x0+img.w,x0+S),y1=Math.min(img.y0+img.h,y0+S),w=x1-x0,h=y1-y0;if(w<8||h<8)return null;
+    const out=new Uint8ClampedArray(w*h*4);for(let y=0;y<h;y++){const s=((y+y0-img.y0)*img.w+(x0-img.x0))*4;out.set(img.data.subarray(s,s+w*4),y*w*4);}
+    return {x0,y0,w,h,data:out};},
+  record(hit,meta,det){
+    const s=det.fs||1,d=det.debug;
+    const tx=meta.px*det.fw,ty=meta.py*det.fh;
+    const rec={id:this.nextId++,t:new Date().toISOString(),label:hit.label,bx:+meta.bx.toFixed(2),by:+meta.by.toFixed(2),method:meta.method,
+      end:d&&d.end,ext:d&&d.ext,tipFull:[+tx.toFixed(1),+ty.toFixed(1)],axis:d&&d.axis,
+      cur:this.crop(det._curFull,tx,ty,260),ref:this.crop(det.refFull,tx,ty,260)};
+    this.recs.push(rec);if(this.recs.length>this.MAX)this.recs.shift();
+    return rec.id;},
+  correct(id,label,bx,by){const r=this.recs.find(r=>r.id===id);if(r){r.corrected=label;if(bx!=null){r.cbx=+bx.toFixed(1);r.cby=+by.toFixed(1);}}},
+  note(o){this.recs.push({id:this.nextId++,t:new Date().toISOString(),...o});if(this.recs.length>this.MAX)this.recs.shift();},
+  toPng(c){if(!c)return null;const cv=document.createElement('canvas');cv.width=c.w;cv.height=c.h;cv.getContext('2d').putImageData(new ImageData(c.data,c.w,c.h),0,0);return {x0:c.x0,y0:c.y0,png:cv.toDataURL('image/png')};},
+  export(){
+    const data={app:'Oche Cam',version:2,exported:new Date().toISOString(),video:[video.videoWidth,video.videoHeight],calib,settings,
+      recs:this.recs.map(r=>({...r,cur:this.toPng(r.cur),ref:this.toPng(r.ref)}))};
+    const blob=new Blob([JSON.stringify(data)],{type:'application/json'});
+    const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+    const d=new Date(),p=n=>String(n).padStart(2,'0');
+    a.download=`oche-cam-diagnose-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.json`;
+    document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},2000);
+    const nc=this.recs.filter(r=>r.corrected).length;
+    toast(`Diagnose gespeichert: ${this.recs.length} Würfe, ${nc} korrigiert.`);
+  }
+};
+function afterChange(){
+  const t=game.turn;
+  evalTurn(t);
+  selected=null;
+  if(t.checkout){legWon();}
+  else if(t.done){
+    game.phase='takeout';detector.takeout=true;
+    if(t.bust) speak('No Score'); else speak(String(t.start-t.left));
+  }
+  else{game.phase='play';detector.takeout=false;}
+  persist();render();
+}
+function commitTurn(p,t){
+  const pts=t.bust?0:t.start-t.left;
+  p.scored+=pts;
+  p.darts+=t.checkout?t.darts.length:3;
+  p.last=pts;if(pts>p.best)p.best=pts;
+  p.left=t.left;
+}
+function nextTurn(){
+  if(!game) return;
+  if(game.phase==='legover'||game.phase==='matchover'){showLegOverlay();return;}
+  snapshot();
+  const t=game.turn;
+  while(!t.done&&t.darts.length<3){t.darts.push({hit:makeHit(0,0),src:'auto'});evalTurn(t);}
+  if(t.checkout){legWon();persist();render();return;}
+  commitTurn(game.players[game.current],t);
+  game.current=(game.current+1)%game.players.length;
+  startTurn();
+  selected=null;detector.takeout=false;
+  persist();render();
+}
+function legWon(){
+  const p=game.players[game.current],t=game.turn;
+  commitTurn(p,t);p.legs++;p.checkouts.push(t.start);
+  game.winner=game.current;
+  game.phase=p.legs>=game.legsToWin?'matchover':'legover';
+  detector.takeout=true;
+  speak('Game shot');
+  showLegOverlay();
+}
+function nextLeg(){
+  game.leg++;
+  game.legStarter=(game.legStarter+1)%game.players.length;
+  game.current=game.legStarter;
+  game.players.forEach(p=>p.left=START_SCORE);
+  game.winner=null;undoStack=[];
+  startTurn();
+  detector.takeout=false;detector.resync();
+  hideOverlay('legOverlay');persist();render();
+}
+function undo(){
+  if(!undoStack.length){toast('Nichts zum Rückgängigmachen.');return;}
+  const prevDarts=game.turn?game.turn.darts:[];
+  game=JSON.parse(undoStack.pop());
+  const kept=new Set((game.turn?game.turn.darts:[]).map(d=>d.diag).filter(x=>x!=null));
+  const gone=prevDarts.filter(d=>d.diag!=null&&!kept.has(d.diag));
+  pendingDiag=gone.length?gone[gone.length-1].diag:null;
+  selected=null;hideOverlay('legOverlay');
+  detector.takeout=game.phase==='takeout';detector.resync();
+  persist();render();
+}
+const avg=p=>p.darts?(p.scored/p.darts*3):0;
+
+/* ================= Kamera ================= */
+const video=document.getElementById('video');
+// Kalibrierung für den eigenen Aufbau (C920 rechts vom Board, 1280×720) als Startwert; eigene Kalibrierung hat Vorrang
+const START_CALIB={pts:[[431.0/1280,92.9/720],[615.0/1280,337.3/720],[339.9/1280,571.4/720],[187.0/1280,315.7/720]]};
+let stream=null,camReady=false,calib=store.get('calib',null)||START_CALIB;
+const detector=new Detector({
+  status:(kind,msg)=>setDetStatus(kind,msg),
+  turnDarts:()=>game&&game.turn?game.turn.darts.length:0,
+  dart:(hit,meta)=>onCameraDart(hit,meta),
+  cleared:()=>onBoardCleared()
+});
+async function startCamera(deviceId){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    setStatus('error','Kamera nicht verfügbar – Datei in Chrome öffnen');return;
+  }
+  stopCamera();
+  setStatus('idle','Kamera startet …');
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({audio:false,video:{
+      deviceId:deviceId?{exact:deviceId}:undefined,
+      width:{ideal:1920},height:{ideal:1080},frameRate:{ideal:30}}});
+  }catch(e){
+    if(deviceId&&e&&(e.name==='OverconstrainedError'||e.name==='NotFoundError')){store.del('camId');return startCamera();}
+    const msg=e&&e.name==='NotAllowedError'?'Kamerazugriff verweigert – in der Adressleiste erlauben':
+      e&&e.name==='NotFoundError'?'Keine Kamera gefunden':'Kamera konnte nicht gestartet werden';
+    setStatus('error',msg);toast(msg);return;
+  }
+  video.srcObject=stream;
+  try{await video.play();}catch(e){}
+  await new Promise(r=>{if(video.videoWidth)r();else video.onloadedmetadata=()=>r();});
+  camReady=true;
+  const track=stream.getVideoTracks()[0];
+  const curId=track.getSettings?track.getSettings().deviceId:'';
+  await listCameras(curId);
+  // Logitech bevorzugen, wenn noch nichts gewählt wurde
+  if(!deviceId&&!store.get('camId',null)){
+    const opts=[...document.getElementById('camSelect').options];
+    const logi=opts.find(o=>/logi|c9[0-9]{2}|brio|c27|c3[0-9]{2}|streamcam/i.test(o.textContent)&&o.value&&o.value!==curId);
+    const curIsLogi=opts.find(o=>o.value===curId&&/logi|c9[0-9]{2}|brio|c27|c3[0-9]{2}|streamcam/i.test(o.textContent));
+    if(logi&&!curIsLogi){store.set('camId',logi.value);return startCamera(logi.value);}
+  }
+  if(curId) store.set('camId',curId);
+  document.getElementById('camSelect').value=curId||'';
+  configureDetector();
+  if(settings.lock) lockCamera(true);
+  // Nach dem Einschwingen der Kamera: Kalibrierung an das aktuelle Bild anlegen (Kamera/Board können seit
+  // dem letzten Mal verrutscht sein)
+  setTimeout(()=>{try{if(!calib)return;const fine=fineCalibrate(calib.pts,true,null,true);
+    if(fine){calib={...calib,pts:fine.pts,fine:{rms:fine.rms,at:Date.now()}};store.set('calib',calib);configureDetector();}}catch(e){console.error(e);}},3500);
+  updateCamUI();
+}
+function stopCamera(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}
+  camReady=false;video.srcObject=null;detector.ready=false;
+}
+async function listCameras(curId){
+  const sel=document.getElementById('camSelect');
+  try{
+    const devs=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    sel.innerHTML='';
+    devs.forEach((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Kamera '+(i+1));sel.appendChild(o);});
+    if(curId) sel.value=curId;
+  }catch(e){}
+}
+async function lockCamera(on){
+  let track=stream&&stream.getVideoTracks()[0];
+  if(!track||!track.getCapabilities) return;
+  let caps=track.getCapabilities();
+  const has=(k,v)=>Array.isArray(caps[k])&&caps[k].includes(v);
+  if(on){
+    // 1. Neutrale Bildwerte: hohe Schärfe/Sättigung aus Webcam-Tools erzeugen starkes Pixelrauschen
+    const neutral={};
+    for(const k of ['brightness','contrast','saturation','sharpness']){
+      const c=caps[k];if(c&&typeof c.min==='number'&&typeof c.max==='number'){const st=c.step||1;neutral[k]=c.min+Math.round((c.max-c.min)/2/st)*st;}
+    }
+    if(has('exposureMode','continuous'))neutral.exposureMode='continuous';
+    if(has('whiteBalanceMode','continuous'))neutral.whiteBalanceMode='continuous';
+    if(has('focusMode','continuous'))neutral.focusMode='continuous';
+    if(Object.keys(neutral).length){try{await track.applyConstraints({advanced:[neutral]});}catch(e){}}
+    // 2. Automatik kurz einschwingen lassen, dann fixieren (sonst ändert sich das Bild beim Werfen)
+    await new Promise(r=>setTimeout(r,1800));
+    track=stream&&stream.getVideoTracks()[0];if(!track) return;
+    caps=track.getCapabilities();
+  }
+  const s=track.getSettings(),adv={};
+  if(on){
+    if(has('exposureMode','manual')){adv.exposureMode='manual';if(s.exposureTime)adv.exposureTime=s.exposureTime;}
+    if(has('whiteBalanceMode','manual')){adv.whiteBalanceMode='manual';if(s.colorTemperature)adv.colorTemperature=s.colorTemperature;}
+    if(has('focusMode','manual')){adv.focusMode='manual';if(s.focusDistance!=null)adv.focusDistance=s.focusDistance;}
+  }else{
+    if(has('exposureMode','continuous'))adv.exposureMode='continuous';
+    if(has('whiteBalanceMode','continuous'))adv.whiteBalanceMode='continuous';
+    if(has('focusMode','continuous'))adv.focusMode='continuous';
+  }
+  if(!Object.keys(adv).length) return;
+  // Neue Kameraeinstellungen = anderes Rauschen: neu messen
+  try{await track.applyConstraints({advanced:[adv]});detector.noiseHist=[];detector.noiseThr=0;detector.resync();}catch(e){}
+}
+function configureDetector(){
+  if(!camReady||!calib){detector.ready=false;updateStatusIdle();return;}
+  detector.configure(video.videoWidth,video.videoHeight,calib.pts);
+  detector.enabled=currentScreen==='game'&&!!game;
+  updateStatusIdle();
+}
+// Laufende Nachführung: Kamera oder Board verschieben sich mit der Zeit (Halterung gibt nach, Board
+// dreht sich beim Ziehen). Alle 4 s bei ruhigem Bild das Board-Modell neu anlegen und kleine
+// Abweichungen übernehmen. Steckende Darts verdecken nur wenige Kanten, der Fit ist robust dagegen.
+setInterval(()=>{try{
+  if(!camReady||!calib||!detector.ready||detector.phase!=='idle'||currentScreen!=='game') return;
+  let fine=fineCalibrate(calib.pts,true);
+  if(!fine&&!fineCalibrate.lastOk){trackFails++;if(trackFails>=4){trackFails=0;fine=fineCalibrate(calib.pts,true,null,true);}}else trackFails=0;
+  if(fine&&fine.shift<12){calib={...calib,pts:fine.pts,fine:{rms:fine.rms,at:Date.now()}};store.set('calib',calib);detector.setCalib(fine.pts);}
+}catch(e){console.error(e);}},4000);
+let trackFails=0;
+
+// Videoframes verarbeiten: jeder neue Kameraframe genau einmal.
+// Per Timer statt requestVideoFrameCallback: Der wird von Chrome auf ~1/s gedrosselt,
+// sobald das Fenster verdeckt ist (z. B. wenn ein anderes Programm davor liegt).
+// Takt aus einem Worker: Chrome drosselt Timer verdeckter Fenster auf 1/s (nach Minuten auf 1/min),
+// Worker-Timer aber nicht. Fällt der Worker aus, normaler Timer als Ersatz.
+{
+  let lastT=-1,fallback=null;
+  const step=()=>{if(video.currentTime!==lastT){lastT=video.currentTime;try{detector.tick(video,performance.now());}catch(e){console.error(e);}}};
+  const useTimer=()=>{if(!fallback)fallback=setInterval(step,20);};
+  try{
+    const wk=new Worker(URL.createObjectURL(new Blob(['setInterval(()=>postMessage(0),20)'],{type:'text/javascript'})));
+    wk.onmessage=step;wk.onerror=()=>{wk.terminate();useTimer();};
+  }catch(e){useTimer();}
+}
+
+/* ================= Status ================= */
+let statusTimer=null;
+function setStatus(kind,text){
+  const el=document.getElementById('status');
+  el.dataset.kind=kind;document.getElementById('statusText').textContent=text;
+}
+function setDetStatus(kind,msg){
+  if(currentScreen!=='game') return;
+  clearTimeout(statusTimer);
+  const texts={ready:'Bereit · wirf!',motion:'Bewegung …',takeout:'Darts ziehen',warn:msg||'Bitte prüfen',hit:msg};
+  if(kind==='ready'&&game&&game.phase==='takeout') kind='takeout';
+  setStatus(kind,texts[kind]||msg||'');
+  if(kind==='warn'||kind==='hit') statusTimer=setTimeout(()=>updateStatusIdle(),kind==='warn'?4000:2200);
+}
+function updateStatusIdle(){
+  if(!camReady){setStatus(currentScreen==='game'?'idle':'idle',currentScreen==='game'&&game?'Manuelle Eingabe':'Keine Kamera');return;}
+  if(!calib){setStatus('nocal','Nicht kalibriert');return;}
+  if(currentScreen!=='game'||!game){setStatus('ready','Kamera kalibriert');return;}
+  if(game.phase==='takeout'){setStatus('takeout','Darts ziehen');return;}
+  if(game.phase==='legover'||game.phase==='matchover'){setStatus('takeout','Leg beendet');return;}
+  setStatus('ready','Bereit · wirf!');
+}
+
+/* ================= Kamera-Ereignisse → Spiel ================= */
+function onCameraDart(hit,meta){
+  if(!game||game.phase!=='play') return;
+  let id=null;try{id=diag.record(hit,meta,detector);}catch(e){console.error(e);}
+  addHit(hit,{src:'cam',bx:meta.bx,by:meta.by,px:meta.px,py:meta.py,diag:id});
+  if(game.phase==='play'||game.phase==='takeout') setDetStatus('hit',hit.label+' erkannt');
+}
+function onBoardCleared(){
+  // Board ist leer: Lage nachführen, falls es beim Ziehen etwas verrutscht ist
+  const img=detector._curFull;
+  if(calib&&img) setTimeout(()=>{try{
+    const fine=fineCalibrate(calib.pts,true,img);
+    if(fine){calib={...calib,pts:fine.pts,fine:{rms:fine.rms,at:Date.now()}};store.set('calib',calib);configureDetector();}
+  }catch(e){console.error(e);}},0);
+  if(!game) return;
+  if(game.phase==='takeout'){nextTurn();setDetStatus('ready');return;}
+  if(game.phase==='play'&&game.turn.darts.length>0){
+    const missing=3-game.turn.darts.length;
+    nextTurn();
+    toast(missing===1?'Board leer – fehlender Dart als Miss gezählt. Rückgängig mit ⌫.':'Board leer – fehlende Darts als Miss gezählt. Rückgängig mit ⌫.');
+    setDetStatus('ready');
+  }
+}
+
+/* ================= Sprache ================= */
+function speak(text){
+  if(!settings.speak||!('speechSynthesis' in window)) return;
+  try{speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang='de-DE';u.rate=1.05;speechSynthesis.speak(u);}catch(e){}
+}
+
+/* ================= Board-Grafik (SVG) ================= */
+const SVGNS='http://www.w3.org/2000/svg';
+function el(tag,attrs={},parent){const e=document.createElementNS(SVGNS,tag);for(const k in attrs)e.setAttribute(k,attrs[k]);if(parent)parent.appendChild(e);return e;}
+function wedge(r0,r1,a0,a1){
+  const P=(r,a)=>[(r*Math.cos(a*Math.PI/180)).toFixed(2),(-r*Math.sin(a*Math.PI/180)).toFixed(2)];
+  const [x0,y0]=P(r1,a0),[x1,y1]=P(r1,a1),[x2,y2]=P(r0,a1),[x3,y3]=P(r0,a0);
+  return `M${x0} ${y0}A${r1} ${r1} 0 0 0 ${x1} ${y1}L${x2} ${y2}A${r0} ${r0} 0 0 1 ${x3} ${y3}Z`;
+}
+function buildBoard(container,{interactive=false}={}){
+  container.innerHTML='';
+  const svg=el('svg',{viewBox:'-228 -228 456 456',role:interactive?'img':'presentation','aria-label':interactive?'Dartboard zum Eintragen':''});
+  el('circle',{cx:0,cy:0,r:226,fill:'#0c0e0d'},svg);
+  const g=el('g',{stroke:'var(--board-wire)','stroke-width':'0.9'},svg);
+  const rings=[[RING.outerBull,RING.trebleIn,'S'],[RING.trebleIn,RING.trebleOut,'T'],[RING.trebleOut,RING.doubleIn,'S'],[RING.doubleIn,RING.doubleOut,'D']];
+  for(let i=0;i<20;i++){
+    const c=90-i*18,seg=SEGMENTS[i],dark=i%2===0;
+    for(const [r0,r1,k] of rings){
+      const fill=k==='S'?(dark?'var(--board-black)':'var(--board-cream)'):(dark?'var(--board-red)':'var(--board-green)');
+      el('path',{d:wedge(r0,r1,c-9,c+9),fill,class:'seg-path','data-key':k+seg},g);
+    }
+    const a=c*Math.PI/180;
+    const tx=el('text',{x:(197*Math.cos(a)).toFixed(1),y:(-197*Math.sin(a)+8).toFixed(1),'text-anchor':'middle',
+      fill:'var(--board-cream)','font-family':'var(--font-display)','font-size':'24','font-weight':'700'},svg);
+    tx.textContent=seg;
+  }
+  el('circle',{cx:0,cy:0,r:RING.outerBull,fill:'var(--board-green)',class:'seg-path','data-key':'25'},g);
+  el('circle',{cx:0,cy:0,r:RING.bull,fill:'var(--board-red)',class:'seg-path','data-key':'Bull'},g);
+  const marks=el('g',{class:'marks','pointer-events':'none'},svg);
+  container.appendChild(svg);
+  return {svg,marks};
+}
+function svgPoint(svg,e){
+  const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;
+  const l=pt.matrixTransform(svg.getScreenCTM().inverse());return [l.x,-l.y];
+}
+
+/* ================= UI ================= */
+const $=id=>document.getElementById(id);
+let currentScreen='setup';
+function show(screen){
+  if(screen==='calib'&&currentScreen!=='calib') calibReturn=currentScreen;
+  currentScreen=screen;
+  $('screenSetup').hidden=screen!=='setup';
+  $('screenCalib').hidden=screen!=='calib';
+  $('screenGame').hidden=screen!=='game';
+  detector.enabled=screen==='game'&&!!game&&detector.ready;
+  if(detector.enabled){detector.takeout=game.phase==='takeout';detector.resync();}
+  if(screen==='calib') initCalibUI();
+  if(screen==='setup') renderSetup();
+  if(screen==='game') render();
+  updateStatusIdle();
+  window.scrollTo({top:0});
+}
+let toastTimer=null;
+function toast(msg){const t=$('toast');t.textContent=msg;t.hidden=false;clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.hidden=true,3800);}
+function hideOverlay(id){$(id).hidden=true;}
+
+/* ---------- Setup ---------- */
+let playerNames=store.get('players',['Spieler 1']);
+let legsToWin=store.get('legs',1);
+function renderSetup(){
+  const list=$('playerList');list.innerHTML='';
+  playerNames.forEach((n,i)=>{
+    const row=document.createElement('div');row.className='player-row';
+    row.innerHTML=`<span class="num">${i+1}</span>`;
+    const inp=document.createElement('input');inp.type='text';inp.id='pname'+i;inp.value=n;inp.maxLength=24;
+    inp.setAttribute('aria-label','Name Spieler '+(i+1));
+    inp.addEventListener('input',()=>{playerNames[i]=inp.value;store.set('players',playerNames);});
+    row.appendChild(inp);list.appendChild(row);
+  });
+  $('btnAddPlayer').disabled=playerNames.length>=4;
+  $('btnRemovePlayer').disabled=playerNames.length<=1;
+  document.querySelectorAll('#legChoice button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.legs===legsToWin)));
+  $('btnResume').hidden=!(game&&game.phase!=='matchover');
+  const cs=$('calibState');
+  if(calib){cs.innerHTML='<span class="pill ok">Kalibriert</span><span class="hint">'+(calib.fine?`Fein an Ringe und Drähte angepasst (Restfehler ${calib.fine.rms.toFixed(1)} px), wird nach jedem Ziehen nachgeführt.`:'Board-Raster gespeichert.')+' Nach Verschieben der Kamera neu kalibrieren.</span>';}
+  else{cs.innerHTML='<span class="pill no">Nicht kalibriert</span><span class="hint">Kamera starten, dann 4 Punkte auf dem Board markieren.</span>';}
+  const b=document.createElement('button');b.className='btn small';b.type='button';b.textContent=calib?'Neu kalibrieren':'Jetzt kalibrieren';
+  b.addEventListener('click',()=>show('calib'));cs.appendChild(b);
+  updateCamUI();
+}
+function updateCamUI(){
+  $('setupEmpty').hidden=camReady;$('calibEmpty').hidden=camReady;
+  $('gameEmpty').hidden=camReady;
+  $('gameEmpty').textContent=!camReady?'Ohne Kamera: Würfe einfach unten aufs Board tippen.':'';
+  $('btnCam').textContent=camReady?'Kamera neu starten':'Kamera starten';
+}
+$('btnAddPlayer').addEventListener('click',()=>{if(playerNames.length<4){playerNames.push('Spieler '+(playerNames.length+1));store.set('players',playerNames);renderSetup();}});
+$('btnRemovePlayer').addEventListener('click',()=>{if(playerNames.length>1){playerNames.pop();store.set('players',playerNames);renderSetup();}});
+document.querySelectorAll('#legChoice button').forEach(b=>b.addEventListener('click',()=>{legsToWin=+b.dataset.legs;store.set('legs',legsToWin);renderSetup();}));
+$('btnCam').addEventListener('click',()=>startCamera($('camSelect').value||store.get('camId',null)||undefined));
+$('camSelect').addEventListener('change',e=>{if(e.target.value){store.set('camId',e.target.value);startCamera(e.target.value);}});
+$('btnStart').addEventListener('click',()=>{
+  const names=playerNames.map((n,i)=>n.trim()||('Spieler '+(i+1)));
+  newGame(names,legsToWin);persist();
+  if(!camReady) toast('Ohne Kamera: Würfe aufs Board tippen. Kamera kannst du jederzeit im Menü starten.');
+  else if(!calib) toast('Kamera ist nicht kalibriert – Würfe werden nicht erkannt.');
+  else toast('Board leer? Dann los – die Kamera zählt mit.');
+  show('game');
+});
+$('btnResume').addEventListener('click',()=>show('game'));
+$('btnMenu').addEventListener('click',()=>show('setup'));
+$('btnCalib').addEventListener('click',()=>show('calib'));
+
+/* ---------- Kalibrierung ---------- */
+let calPts=[],dragIdx=-1,pointer=null,calibReturn='setup';
+function initCalibUI(){
+  calPts=calib?calib.pts.map(p=>p.slice()):[];
+  renderCalibSide();
+}
+function renderCalibSide(){
+  const ol=$('calPoints');ol.innerHTML='';
+  CAL.forEach((c,i)=>{
+    const li=document.createElement('li');
+    li.className=(i<calPts.length?'done':'')+(i===calPts.length?' cur':'');
+    li.innerHTML=`<span class="n">${i+1}</span><span class="t">${c.name}</span><span class="w">${c.where}</span>`;
+    ol.appendChild(li);
+  });
+  const hint=$('calibHint');
+  if(calPts.length<4){const c=CAL[calPts.length];
+    hint.textContent=`Klicke auf die Stelle, an der der Draht zwischen ${c.name.replace(' | ',' und ')} den äußeren Rand des Doppelrings trifft (${c.where}).`;}
+  else hint.textContent='Liegt das Netz genau auf den Drähten? Sonst die Punkte mit der Maus verschieben. Die Lupe hilft beim genauen Setzen.';
+  $('btnCalSave').disabled=calPts.length<4||!camReady;
+  const mb=buildBoard($('miniBoard'));
+  CAL.forEach((c,i)=>{
+    el('circle',{cx:c.x,cy:-c.y,r:i===calPts.length?13:9,fill:i<calPts.length?'var(--amber)':'none',stroke:'var(--amber)','stroke-width':4},mb.marks);
+    const k=0.78,t=el('text',{x:(c.x*k).toFixed(1),y:(-c.y*k+9).toFixed(1),'text-anchor':'middle',fill:'var(--amber)',stroke:'var(--board-black)','stroke-width':'5','paint-order':'stroke','font-size':'28','font-weight':'700','font-family':'var(--font-display)'},mb.marks);t.textContent=i+1;
+  });
+}
+const calCv=$('calibCanvas');
+function canvasPos(cv,e){const r=cv.getBoundingClientRect();return [(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height];}
+calCv.addEventListener('pointerdown',e=>{
+  if(!camReady) return;
+  const [x,y]=canvasPos(calCv,e);
+  const W=calCv.width,H=calCv.height,tol=W*0.025;
+  dragIdx=calPts.findIndex(p=>Math.hypot(p[0]*W-x,p[1]*H-y)<tol);
+  if(dragIdx<0&&calPts.length<4){calPts.push([x/W,y/H]);dragIdx=calPts.length-1;renderCalibSide();}
+  calCv.setPointerCapture(e.pointerId);pointer=[x,y];
+});
+calCv.addEventListener('pointermove',e=>{
+  pointer=canvasPos(calCv,e);
+  if(dragIdx>=0){calPts[dragIdx]=[Math.min(1,Math.max(0,pointer[0]/calCv.width)),Math.min(1,Math.max(0,pointer[1]/calCv.height))];}
+});
+calCv.addEventListener('pointerup',()=>{dragIdx=-1;});
+calCv.addEventListener('pointerleave',()=>{if(dragIdx<0)pointer=null;});
+$('btnCalReset').addEventListener('click',()=>{calPts=[];renderCalibSide();});
+$('btnCalBack').addEventListener('click',()=>show(calibReturn==='game'&&game?'game':'setup'));
+$('btnCalSave').addEventListener('click',()=>{
+  if(calPts.length<4) return;
+  const H=homography(CAL.map(c=>[c.x,c.y]),calPts.map(p=>[p[0]*1000,p[1]*1000]));
+  if(!H){toast('Die Punkte ergeben kein gültiges Board. Bitte neu setzen.');return;}
+  calib={pts:calPts.map(p=>p.slice()),camId:store.get('camId',null),aspect:video.videoWidth/video.videoHeight};
+  // Feinkalibrierung am aktuellen Bild: Board-Modell auf alle Ringe und Drähte legen
+  const fine=fineCalibrate(calib.pts,false);
+  if(fine){calib.pts=fine.pts;calib.fine={rms:fine.rms,at:Date.now()};}
+  store.set('calib',calib);
+  configureDetector();
+  toast(fine?`Kalibrierung gespeichert, fein angepasst (Restfehler ${fine.rms.toFixed(1)} px).`:'Kalibrierung gespeichert. Feinanpassung nicht möglich – steckt noch ein Dart?');
+  show(calibReturn==='game'&&game?'game':'setup');
+});
+// Board-Modell auf das aktuelle Kamerabild fitten. pts = normierte Kalibrierpunkte.
+// onlyIfChanged: nur übernehmen, wenn sich die Lage messbar verändert hat (Board verrutscht).
+function fineCalibrate(pts,onlyIfChanged,img,wide){
+  if(!camReady||!video.videoWidth) return null;
+  const W=video.videoWidth,H=video.videoHeight;
+  if(!img){const c=document.createElement('canvas');c.width=W;c.height=H;const cx=c.getContext('2d',{willReadFrequently:true});cx.drawImage(video,0,0,W,H);
+    img={x0:0,y0:0,w:W,h:H,data:cx.getImageData(0,0,W,H).data};}
+  const H0=homography(CAL.map(c=>[c.x,c.y]),pts.map(p=>[p[0]*W,p[1]*H]));if(!H0) return null;
+  // wide: größerer Suchbereich, falls sich Kamera oder Board deutlich verschoben haben
+  let fit=refineBoardFit(img,H0,wide?[14,9,6,4,2.5,2]:undefined);
+  if(wide&&fit) fit=refineBoardFit(img,fit.H)||fit; // zweiter Durchgang vom groben Ergebnis aus
+  fineCalibrate.lastOk=false;
+  if(!fit||fit.rms>1.3||fit.inliers<350) return null;
+  fineCalibrate.lastOk=true;
+  let shift=0,n=0;
+  for(let r=30;r<=170;r+=35)for(let a=0;a<360;a+=30){const t=a*Math.PI/180,p=applyH(H0,r*Math.cos(t),r*Math.sin(t)),q=applyH(fit.H,r*Math.cos(t),r*Math.sin(t));shift+=Math.hypot(p[0]-q[0],p[1]-q[1]);n++;}
+  shift/=n;
+  if(shift>25) return null; // unplausibel große Änderung
+  if(onlyIfChanged&&shift<0.35) return null;
+  return {pts:CAL.map(c=>{const q=applyH(fit.H,c.x,c.y);return [q[0]/W,q[1]/H];}),rms:fit.rms,shift};
+}
+
+/* ---------- Zeichnen der Kamerabilder ---------- */
+function fitCanvas(cv){
+  if(!camReady) return false;
+  if(cv.width!==video.videoWidth||cv.height!==video.videoHeight){cv.width=video.videoWidth;cv.height=video.videoHeight;}
+  return true;
+}
+function displayH(cv,pts){return homography(CAL.map(c=>[c.x,c.y]),pts.map(p=>[p[0]*cv.width,p[1]*cv.height]));}
+function drawWire(ctx,H,W,alpha,color){
+  ctx.save();ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=Math.max(1,W/800);
+  const circle=r=>{ctx.beginPath();for(let k=0;k<=120;k++){const a=k/120*Math.PI*2,p=applyH(H,r*Math.cos(a),r*Math.sin(a));k?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]);}ctx.stroke();};
+  [RING.bull,RING.outerBull,RING.trebleIn,RING.trebleOut,RING.doubleIn,RING.doubleOut].forEach(circle);
+  ctx.beginPath();
+  for(let i=0;i<20;i++){const a=(90-i*18-9)*Math.PI/180;
+    const p0=applyH(H,RING.outerBull*Math.cos(a),RING.outerBull*Math.sin(a)),p1=applyH(H,RING.doubleOut*Math.cos(a),RING.doubleOut*Math.sin(a));
+    ctx.moveTo(p0[0],p0[1]);ctx.lineTo(p1[0],p1[1]);}
+  ctx.stroke();
+  ctx.fillStyle=color;ctx.font=`700 ${Math.round(W/48)}px Barlow Condensed, Arial Narrow, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';
+  for(let i=0;i<20;i++){const a=(90-i*18)*Math.PI/180,p=applyH(H,188*Math.cos(a),188*Math.sin(a));ctx.fillText(SEGMENTS[i],p[0],p[1]);}
+  ctx.restore();
+}
+function drawCalib(){
+  const cv=calCv;if(!fitCanvas(cv)) return;
+  const ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  ctx.drawImage(video,0,0,W,H);
+  if(calPts.length===4){const Hd=displayH(cv,calPts);if(Hd)drawWire(ctx,Hd,W,.9,'#f2b54f');}
+  const r=Math.max(6,W/110);
+  calPts.forEach((p,i)=>{const x=p[0]*W,y=p[1]*H;
+    ctx.lineWidth=Math.max(2,W/500);ctx.strokeStyle='#f2b54f';ctx.fillStyle='rgba(242,181,79,.25)';
+    ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+    ctx.beginPath();ctx.moveTo(x-r*1.8,y);ctx.lineTo(x+r*1.8,y);ctx.moveTo(x,y-r*1.8);ctx.lineTo(x,y+r*1.8);ctx.stroke();
+    if(calPts.length<4){ctx.fillStyle='#fff';ctx.font=`700 ${Math.round(W/55)}px Barlow, sans-serif`;ctx.textAlign='left';ctx.textBaseline='bottom';
+    ctx.fillText(String(i+1),x+r*1.4,y-r*1.2);}});
+  // Lupe
+  if(pointer){
+    const [px,py]=pointer,Z=4,R=Math.round(W/11),src=R*2/Z;
+    let lx=px+R*1.3,ly=py-R*1.3;if(lx+R>W)lx=px-R*1.3;if(ly-R<0)ly=py+R*1.3;
+    ctx.save();ctx.beginPath();ctx.arc(lx,ly,R,0,Math.PI*2);ctx.clip();
+    ctx.imageSmoothingEnabled=false;
+    ctx.drawImage(video,px-src/2,py-src/2,src,src,lx-R,ly-R,R*2,R*2);
+    ctx.restore();
+    ctx.lineWidth=Math.max(2,W/600);ctx.strokeStyle='#f2b54f';
+    ctx.beginPath();ctx.arc(lx,ly,R,0,Math.PI*2);ctx.stroke();
+    ctx.strokeStyle='rgba(255,255,255,.9)';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(lx-R*.35,ly);ctx.lineTo(lx+R*.35,ly);ctx.moveTo(lx,ly-R*.35);ctx.lineTo(lx,ly+R*.35);ctx.stroke();
+  }
+}
+let debugCanvas=null,debugFor=null;
+function drawGame(){
+  const cv=$('gameCanvas');if(!fitCanvas(cv)) return;
+  const ctx=cv.getContext('2d'),W=cv.width,H=cv.height;
+  ctx.drawImage(video,0,0,W,H);
+  if(!calib){ctx.fillStyle='rgba(0,0,0,.55)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#f2b54f';ctx.font=`700 ${Math.round(W/26)}px Barlow Condensed, sans-serif`;ctx.textAlign='center';ctx.fillText('Nicht kalibriert',W/2,H/2);return;}
+  const Hd=displayH(cv,calib.pts);
+  if(Hd) drawWire(ctx,Hd,W,settings.debug?.55:.28,'#efe5cf');
+  if(settings.debug&&detector.debug){
+    const d=detector.debug;
+    if(debugFor!==d){debugFor=d;debugCanvas=document.createElement('canvas');debugCanvas.width=d.w;debugCanvas.height=d.h;
+      const dc=debugCanvas.getContext('2d'),img=dc.createImageData(d.w,d.h);
+      for(let i=0;i<d.xs.length;i++){const p=(d.ys[i]*d.w+d.xs[i])*4;img.data[p]=255;img.data[p+1]=70;img.data[p+2]=50;img.data[p+3]=200;}
+      if(d.inl)for(let i=0;i<d.inl.xs.length;i++){const p=(d.inl.ys[i]*d.w+d.inl.xs[i])*4;img.data[p]=80;img.data[p+1]=220;img.data[p+2]=255;img.data[p+3]=230;}
+      dc.putImageData(img,0,0);}
+    ctx.drawImage(debugCanvas,0,0,W,H);
+    const sx=W/d.w,sy=H/d.h,tx=d.tip[0]*sx,ty=d.tip[1]*sy,L=W/14;
+    ctx.strokeStyle='#ffd166';ctx.lineWidth=Math.max(2,W/500);
+    ctx.beginPath();ctx.moveTo(tx,ty);ctx.lineTo(tx-d.axis[0]*L,ty-d.axis[1]*L);ctx.stroke();
+    ctx.fillStyle='#ffd166';ctx.font=`600 ${Math.round(W/60)}px Barlow, sans-serif`;ctx.textAlign='left';
+    ctx.fillText('Methode: '+d.method,12,H-14);
+  }
+  if(game&&game.turn){
+    const r=Math.max(7,W/80);
+    game.turn.darts.forEach((d,i)=>{if(d.px==null)return;const x=d.px*W,y=d.py*H;
+      ctx.lineWidth=Math.max(2,W/420);ctx.strokeStyle=d.hit.isDouble?'#ff6a5a':'#5fd394';ctx.fillStyle='rgba(16,20,18,.7)';
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill();ctx.stroke();
+      ctx.fillStyle='#fff';ctx.font=`700 ${Math.round(r*1.3)}px Barlow Condensed, sans-serif`;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(String(i+1),x,y+1);});
+  }
+}
+function drawSetup(){const cv=$('setupCanvas');if(!fitCanvas(cv))return;const ctx=cv.getContext('2d');ctx.drawImage(video,0,0,cv.width,cv.height);
+  if(calib){const Hd=displayH(cv,calib.pts);if(Hd)drawWire(ctx,Hd,cv.width,.35,'#efe5cf');}}
+function loop(){
+  if(camReady&&video.readyState>=2){
+    if(currentScreen==='calib')drawCalib();else if(currentScreen==='game')drawGame();else drawSetup();
+  }
+  requestAnimationFrame(loop);
+}
+
+/* ---------- Spielanzeige ---------- */
+const pad=buildBoard($('pad'),{interactive:true});
+let hoverKey=null;
+pad.svg.addEventListener('pointermove',e=>{
+  const [x,y]=svgPoint(pad.svg,e),h=hitAt(x,y),k=h.mult===0?null:(h.seg===25?h.label:(h.mult===3?'T':h.mult===2?'D':'S')+h.seg);
+  if(k!==hoverKey){
+    pad.svg.querySelectorAll('.seg-path.hov').forEach(p=>p.classList.remove('hov'));
+    if(k){
+      // S-Felder bestehen aus zwei Flächen (innen/außen) – nur die unter dem Zeiger hervorheben
+      const r=Math.hypot(x,y),inner=r<RING.trebleIn;
+      const cands=[...pad.svg.querySelectorAll(`.seg-path[data-key="${k}"]`)];
+      const t=h.mult===1&&h.seg!==25?cands[inner?0:1]:cands[0];
+      if(t)t.classList.add('hov');
+    }
+    hoverKey=k;
+  }
+  if(selected==null) $('padHint').textContent=h.label;
+});
+pad.svg.addEventListener('pointerleave',()=>{pad.svg.querySelectorAll('.seg-path.hov').forEach(p=>p.classList.remove('hov'));hoverKey=null;renderPadHint();});
+pad.svg.addEventListener('click',e=>{
+  if(!game) return;
+  const [x,y]=svgPoint(pad.svg,e),hit=hitAt(x,y);
+  const meta={src:'manual',bx:x,by:y};
+  if(selected!=null&&selected<game.turn.darts.length) setHit(selected,hit,meta);
+  else addHit(hit,meta);
+});
+function renderPadHint(){
+  const h=$('padHint');
+  if(selected!=null){h.className='pad-hint sel';h.textContent=`Dart ${selected+1}: tippe das richtige Feld oder Miss`;}
+  else{h.className='pad-hint';h.innerHTML='&nbsp;';}
+}
+function render(){
+  if(!game) return;
+  const p=game.players[game.current],t=game.turn;
+  $('activeName').textContent=p.name;
+  $('activeLegs').innerHTML='';
+  for(let i=0;i<game.legsToWin;i++){const d=document.createElement('i');if(i<p.legs)d.className='won';$('activeLegs').appendChild(d);}
+  $('activeLeft').textContent=t.checkout?0:t.left;
+  $('activeCard').classList.toggle('bust',t.bust);
+  $('bustTag').hidden=!t.bust;
+  $('turnSum').textContent=t.bust?0:t.start-t.left;
+  const co=$('checkout');co.className='checkout';
+  const dartsLeft=3-t.darts.length;
+  if(!t.done&&t.left<=170&&t.left>1){
+    const route=CHECKOUTS[t.left]&&CHECKOUTS[t.left][dartsLeft];
+    if(route){co.innerHTML='<span class="k">Checkout</span>'+route.join(' · ');}
+    else{co.classList.add('none');co.innerHTML=CHECKOUTS[t.left][3]?`<span class="k">Checkout</span>nicht mit ${dartsLeft} Dart${dartsLeft>1?'s':''}`:'<span class="k">Checkout</span>kein Finish möglich';}
+  }else co.innerHTML='';
+  const slots=$('slots');slots.innerHTML='';
+  for(let i=0;i<3;i++){
+    const d=t.darts[i],b=document.createElement('button');b.type='button';b.id='slot'+i;
+    let cls='slot';
+    if(d){cls+=' filled';if(d.hit.mult===0)cls+=' miss';else if(d.hit.isDouble)cls+=' dbl';else if(d.hit.mult===3)cls+=' trp';}
+    if(selected===i)cls+=' sel';
+    b.className=cls;
+    const src=d?(d.src==='cam'?'Kamera':d.src==='auto'?'Auto':'Manuell'):(i===t.darts.length&&!t.done?'Dart '+(i+1):'');
+    b.innerHTML=`<span class="v">${d?d.hit.label:'–'}</span><span class="src">${src}</span>`;
+    b.setAttribute('aria-label',d?`Dart ${i+1}: ${d.hit.label}, antippen zum Korrigieren`:`Dart ${i+1}: leer`);
+    b.disabled=!d&&!(i===t.darts.length&&!t.done);
+    b.addEventListener('click',()=>{if(!d){selected=null;}else selected=selected===i?null:i;render();});
+    slots.appendChild(b);
+  }
+  const over=game.phase==='legover'||game.phase==='matchover';
+  $('btnNextLabel').textContent=over?'Leg abschließen':game.phase==='takeout'?'Darts gezogen':'Aufnahme beenden';
+  const body=$('playersBody');body.innerHTML='';
+  game.players.forEach((pl,i)=>{
+    const tr=document.createElement('tr');if(i===game.current)tr.className='on';
+    const left=i===game.current?(t.checkout?0:t.left):pl.left;
+    tr.innerHTML=`<td class="name"><span class="marker"></span></td><td class="rest">${left}</td><td>${avg(pl).toFixed(1)}</td><td>${pl.last==null?'–':pl.last}</td><td>${pl.legs}</td>`;
+    tr.querySelector('.name').append(pl.name);
+    body.appendChild(tr);
+  });
+  // Marker auf dem Tipp-Board
+  pad.marks.innerHTML='';
+  t.darts.forEach((d,i)=>{if(d.bx==null)return;
+    el('circle',{cx:d.bx,cy:-d.by,r:9,fill:'rgba(16,20,18,.85)',stroke:d.hit.isDouble?'#ff6a5a':'#ffd166','stroke-width':3},pad.marks);
+    const tx=el('text',{x:d.bx,y:-d.by+5,'text-anchor':'middle','font-size':'13','font-weight':'700',fill:'#fff','font-family':'var(--font-ui)'},pad.marks);tx.textContent=i+1;});
+  renderPadHint();
+  if(currentScreen==='game') updateStatusIdle();
+}
+function showLegOverlay(){
+  const w=game.players[game.winner],t=game.turn,match=game.phase==='matchover';
+  $('legEyebrow').textContent=match?'Match gewonnen':`Leg ${game.leg} gewonnen`;
+  $('legTitle').textContent=w.name;
+  const lastDart=t.darts[t.darts.length-1].hit.label;
+  $('legText').textContent=`Checkout ${t.start} mit ${t.darts.length} Dart${t.darts.length>1?'s':''}, zuletzt ${lastDart}.`+(match?'':' Darts ziehen, dann geht es weiter.');
+  const stats=$('legStats');stats.innerHTML='';
+  const add=(k,v)=>{const d=document.createElement('div');d.className='stat';d.innerHTML=`<div class="k">${k}</div><div class="v">${v}</div>`;stats.appendChild(d);};
+  add('Ø 3 Darts',avg(w).toFixed(1));add('Beste Aufnahme',w.best);add('Legs',game.players.map(p=>p.legs).join(' : '));
+  $('btnLegNext').textContent=match?'Revanche':'Nächstes Leg';
+  $('btnLegMenu').hidden=!match;
+  $('legOverlay').hidden=false;
+  setTimeout(()=>$('btnLegNext').focus(),30);
+}
+$('btnLegNext').addEventListener('click',()=>{
+  if(game.phase==='matchover'){newGame(game.players.map(p=>p.name),game.legsToWin);hideOverlay('legOverlay');detector.resync();persist();render();}
+  else nextLeg();
+});
+$('btnLegUndo').addEventListener('click',undo);
+$('btnLegFix').addEventListener('click',()=>{hideOverlay('legOverlay');selected=0;render();toast('Dart-Feld antippen, dann das richtige Feld aufs Board tippen. „Leg abschließen“, wenn alles stimmt.');});
+$('btnLegMenu').addEventListener('click',()=>{hideOverlay('legOverlay');show('setup');});
+$('btnMiss').addEventListener('click',()=>{if(!game)return;const h=makeHit(0,0);if(selected!=null&&selected<game.turn.darts.length)setHit(selected,h,{src:'manual'});else addHit(h,{src:'manual'});});
+$('btnUndo').addEventListener('click',undo);
+$('btnNext').addEventListener('click',()=>{nextTurn();detector.resync();});
+$('chkDebug').addEventListener('change',e=>{settings.debug=e.target.checked;store.set('settings',settings);});
+
+/* ---------- Einstellungen ---------- */
+function syncSettingsUI(){
+  $('setThr').value=settings.threshold;$('outThr').textContent=settings.threshold;
+  $('setSize').value=settings.size;$('outSize').textContent=(+settings.size).toFixed(1)+'×';
+  $('setSettle').value=settings.settle;$('outSettle').textContent=settings.settle+' ms';
+  $('setShadow').checked=settings.shadow;$('setLock').checked=settings.lock;$('setSpeak').checked=settings.speak;
+  $('chkDebug').checked=settings.debug;
+  $('outDiag').textContent=`${diag.recs.filter(r=>r.label).length} Würfe, ${diag.recs.filter(r=>r.corrected||r.type==='fehlte').length} korrigiert`;
+}
+function saveSettings(){store.set('settings',settings);detector.apply(settings);syncSettingsUI();}
+$('btnSettings').addEventListener('click',()=>{syncSettingsUI();$('settingsOverlay').hidden=false;});
+$('btnSetClose').addEventListener('click',()=>hideOverlay('settingsOverlay'));
+$('btnDiag').addEventListener('click',()=>{if(!diag.recs.length){toast('Noch keine Kamerawürfe aufgezeichnet.');return;}diag.export();});
+$('btnSetDefaults').addEventListener('click',()=>{const dbg=settings.debug;settings={...DEFAULTS,debug:dbg};saveSettings();lockCamera(settings.lock);});
+$('setThr').addEventListener('input',e=>{settings.threshold=+e.target.value;saveSettings();});
+$('setSize').addEventListener('input',e=>{settings.size=+e.target.value;saveSettings();});
+$('setSettle').addEventListener('input',e=>{settings.settle=+e.target.value;saveSettings();});
+$('setShadow').addEventListener('change',e=>{settings.shadow=e.target.checked;saveSettings();});
+$('setLock').addEventListener('change',e=>{settings.lock=e.target.checked;saveSettings();lockCamera(settings.lock);});
+$('setSpeak').addEventListener('change',e=>{settings.speak=e.target.checked;saveSettings();if(settings.speak)speak('Bereit');});
+document.querySelectorAll('.overlay').forEach(o=>o.addEventListener('click',e=>{if(e.target===o&&o.id==='settingsOverlay')o.hidden=true;}));
+
+/* ---------- Tastatur ---------- */
+document.addEventListener('keydown',e=>{
+  if(e.target.matches('input,select,textarea')) return;
+  if(!$('settingsOverlay').hidden){if(e.key==='Escape')hideOverlay('settingsOverlay');return;}
+  if(currentScreen!=='game'||!game) return;
+  if(!$('legOverlay').hidden){if(e.key==='Backspace'){e.preventDefault();undo();}return;}
+  if(e.key==='m'||e.key==='M'){e.preventDefault();$('btnMiss').click();}
+  else if(e.key==='Backspace'){e.preventDefault();undo();}
+  else if(e.key==='Enter'&&!e.target.matches('button')){e.preventDefault();nextTurn();detector.resync();}
+  else if(e.key==='Escape'&&selected!=null){selected=null;render();}
+});
+
+/* ---------- Start ---------- */
+syncSettingsUI();
+show('setup');
+requestAnimationFrame(loop);
+(async()=>{
+  // Wenn die Kamera schon freigegeben wurde, direkt starten
+  try{
+    if(navigator.permissions&&navigator.permissions.query){
+      const st=await navigator.permissions.query({name:'camera'});
+      if(st.state==='granted') startCamera(store.get('camId',null)||undefined);
+    }
+  }catch(e){}
+})();
+window.__oche={hitAt,bestRoute,CHECKOUTS,homography,applyH,estimatePose,poseProject,detector,get game(){return game;},addHit,nextTurn,undo,newGame,startCamera,CAL,evalTurn,makeHit};
+</script>
+</body>
+</html>
